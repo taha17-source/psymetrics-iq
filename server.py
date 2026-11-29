@@ -1,7 +1,10 @@
+import hashlib
 import json
 import os
+import sys
 import threading
 import time
+import traceback
 import urllib.parse
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -15,9 +18,30 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 MAX_BODY_BYTES = 64 * 1024  # 64 KB cap against memory abuse
 
-# In-memory sliding-window rate limiter per IP + bucket
 _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS: dict[tuple[str, str], list[float]] = defaultdict(list)
+
+# Pure in-memory live online user tracker (zero database load!)
+_ONLINE_LOCK = threading.Lock()
+_ONLINE_CLIENTS: dict[str, float] = {}
+ONLINE_TTL_SEC = 90.0
+
+
+def _touch_online(client_key: str) -> int:
+    now = time.monotonic()
+    cutoff = now - ONLINE_TTL_SEC
+    with _ONLINE_LOCK:
+        _ONLINE_CLIENTS[client_key] = now
+        stale = [k for k, ts in _ONLINE_CLIENTS.items() if ts < cutoff]
+        for k in stale:
+            del _ONLINE_CLIENTS[k]
+        if len(_ONLINE_CLIENTS) > 10000:
+            # Emergency cap against synthetic flood
+            newest = sorted(_ONLINE_CLIENTS.items(), key=lambda x: x[1], reverse=True)[:5000]
+            _ONLINE_CLIENTS.clear()
+            _ONLINE_CLIENTS.update(newest)
+        return max(1, len(_ONLINE_CLIENTS))
+
 
 
 def _check_rate_limit(ip: str, bucket: str, limit: int, window_sec: int) -> bool:
@@ -52,7 +76,19 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return auth[7:].strip()
         return ""
 
+    def _presence_key(self, qs: dict | None = None) -> str:
+        cid = self.headers.get("X-Client-Id", "").strip()
+        if not cid and qs:
+            cid = (qs.get("cid", [""])[0]).strip()
+        if cid and 6 <= len(cid) <= 64:
+            return "c:" + cid
+        ua = self.headers.get("User-Agent", "")
+        raw = f"{self._client_ip()}|{ua}".encode("utf-8", errors="ignore")
+        return "i:" + hashlib.sha256(raw).hexdigest()[:16]
+
     def end_headers(self):
+        if getattr(self, "_is_static_req", False):
+            self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -88,23 +124,42 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
 
+        if path == "/api/online":
+            online_cnt = _touch_online(self._presence_key(qs))
+            return self._send_json(200, {"online": online_cnt})
+
+        if path == "/api/ping":
+            online_cnt = _touch_online(self._presence_key(qs))
+            ok = database.ping()
+            return self._send_json(200 if ok else 503, {"ok": ok, "db": "neon" if database.DATABASE_URL else "sqlite", "online": online_cnt})
+
         if path == "/api/check-username":
             if not _check_rate_limit(self._client_ip(), "check_user", 40, 60):
                 return self._send_json(429, {"error": "Çok fazla istek. Lütfen biraz bekleyin."})
             username = (qs.get("username", [""])[0]).strip()
             if len(username) < 2:
                 return self._send_json(200, {"available": False, "reason": "En az 2 karakter olmalıdır."})
-            avail = database.check_username_available(username)
+            try:
+                avail = database.check_username_available(username)
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/check-username: {exc}")
+                return self._send_json(503, {"error": "Veritabanına geçici olarak ulaşılamadı."})
             return self._send_json(200, {"available": avail})
 
         if path == "/api/me":
+            _touch_online(self._presence_key(qs))
             token = self._bearer_token()
-            user = database.get_user_by_token(token)
+            try:
+                user = database.get_user_by_token(token)
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/me: {exc}")
+                return self._send_json(503, {"error": "Veritabanına geçici olarak ulaşılamadı."})
             if not user:
                 return self._send_json(401, {"error": "Oturum süresi doldu. Lütfen tekrar giriş yapın."})
             return self._send_json(200, {"user": user})
 
         if path == "/api/tests":
+            _touch_online(self._presence_key(qs))
             return self._send_json(200, {
                 "tests": tests_data.get_public_test_list(),
                 "classification_table": scoring.IQ_CLASSIFICATION_TABLE,
@@ -119,14 +174,19 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return self._send_json(200, data)
 
         if path == "/api/leaderboard":
+            _touch_online(self._presence_key(qs))
             test_id = qs.get("test_id", ["all"])[0]
             city = qs.get("city", [""])[0]
-            board = database.get_leaderboard(test_id=test_id, city=city, limit=100)
+            try:
+                board = database.get_leaderboard(test_id=test_id, city=city, limit=100)
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/leaderboard: {exc}")
+                return self._send_json(503, {"error": "Liderlik tablosu geçici olarak yüklenemedi."})
             return self._send_json(200, board)
 
-        # Serve static files; default to index.html
         if path == "/" or path == "":
             self.path = "/index.html"
+        self._is_static_req = True
         return super().do_GET()
 
     def do_POST(self):
@@ -164,11 +224,15 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             if age < 10 or age > 100:
                 return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (10–100)."})
 
-            user = database.register_user(username, city, age, password, country)
-            if not user:
-                return self._send_json(409, {"error": "Bu kullanıcı adı zaten alınmış. Kendi hesabınızsa 'Giriş Yap' sekmesinden girin."})
-            token = database.create_session(user["id"])
-            return self._send_json(201, {"user": user, "token": token})
+            try:
+                user = database.register_user(username, city, age, password, country)
+                if not user:
+                    return self._send_json(409, {"error": "Bu kullanıcı adı zaten alınmış. Kendi hesabınızsa 'Giriş Yap' sekmesinden girin."})
+                token = database.create_session(user["id"])
+                return self._send_json(201, {"user": user, "token": token})
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/register: {exc}\n{traceback.format_exc()}")
+                return self._send_json(503, {"error": "Kayıt sırasında geçici veritabanı hatası oluştu. Lütfen tekrar deneyin."})
 
         if path == "/api/login":
             if not _check_rate_limit(ip, "login", 12, 300):
@@ -187,12 +251,15 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             if len(username) < 2 or len(password) < 4:
                 return self._send_json(400, {"error": "Kullanıcı adı ve şifrenizi girin."})
 
-            res = database.login_user(username, password)
-            # Generic message prevents attackers from enumerating valid usernames
-            if not res:
-                return self._send_json(401, {"error": "Kullanıcı adı veya şifre hatalı."})
-            token = database.create_session(res["id"])
-            return self._send_json(200, {"user": res, "token": token})
+            try:
+                res = database.login_user(username, password)
+                if not res:
+                    return self._send_json(401, {"error": "Kullanıcı adı veya şifre hatalı."})
+                token = database.create_session(res["id"])
+                return self._send_json(200, {"user": res, "token": token})
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/login: {exc}\n{traceback.format_exc()}")
+                return self._send_json(503, {"error": "Giriş sırasında geçici veritabanı hatası oluştu. Lütfen tekrar deneyin."})
 
         if path == "/api/logout":
             try:
@@ -201,14 +268,21 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                 pass
             token = self._bearer_token()
             if token:
-                database.revoke_session(token)
+                try:
+                    database.revoke_session(token)
+                except Exception:
+                    pass
             return self._send_json(200, {"ok": True})
 
         if path == "/api/submit":
             if not _check_rate_limit(ip, "submit", 20, 600):
                 return self._send_json(429, {"error": "Çok sık test gönderimi. Lütfen biraz bekleyin."})
             token = self._bearer_token()
-            user = database.get_user_by_token(token)
+            try:
+                user = database.get_user_by_token(token)
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/submit auth: {exc}")
+                return self._send_json(503, {"error": "Veritabanı uyanıyor, lütfen tekrar deneyin."})
             if not user:
                 return self._send_json(401, {"error": "Oturum doğrulanamadı. Lütfen tekrar giriş yapın."})
 
@@ -241,9 +315,11 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                 return self._send_json(404, {"error": "Test bulunamadı."})
 
             age_group = user.get("age_group", "18-24")
-            wmi_norm = database.get_effective_age_norm("wmi", age_group)
-            psi_norm = database.get_effective_age_norm("psi", age_group)
-            item_stats = database.get_all_item_stats()
+            try:
+                wmi_norm, psi_norm, item_stats = database.get_scoring_context(age_group)
+            except Exception as exc:
+                print(f"[IQ-WARN] get_scoring_context fallback: {exc}")
+                wmi_norm, psi_norm, item_stats = None, None, {}
 
             result = scoring.score_test_submission(
                 test_def,
@@ -270,28 +346,39 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             wmi_raw = result.pop("wmi_raw", None)
             psi_raw = result.pop("psi_raw", None)
             review = result.pop("review", [])
-            if is_valid_norm_sample:
-                database.update_item_stats(mcq_outcomes)
-                if wmi_raw is not None:
-                    database.update_age_norm("wmi", age_group, float(wmi_raw))
-                if psi_raw is not None and psi_input_mode == "keyboard":
-                    database.update_age_norm("psi", age_group, float(psi_raw))
 
-            attempt_id = database.save_attempt(
-                user_id=user["id"],
-                test_id=test_id,
-                test_name=test_def["title"],
-                raw_score=result["raw_score"],
-                total_questions=result["total_questions"],
-                weighted_score=result["weighted_score"],
-                max_weighted_score=result["max_weighted_score"],
-                iq_score=result["iq_score"],
-                percentile=result["percentile"],
-                classification=result["classification"],
-                duration_seconds=duration_seconds,
-                domain_breakdown_json=json.dumps(result["domain_breakdown"], ensure_ascii=False),
-            )
-            rankings = database.get_rankings_for_attempt(attempt_id)
+            # 1. CRITICAL FIRST: Persist the user's attempt and get rankings in a single DB connection
+            try:
+                attempt_id, rankings = database.save_attempt_and_get_rankings(
+                    user_id=user["id"],
+                    test_id=test_id,
+                    test_name=test_def["title"],
+                    raw_score=result["raw_score"],
+                    total_questions=result["total_questions"],
+                    weighted_score=result["weighted_score"],
+                    max_weighted_score=result["max_weighted_score"],
+                    iq_score=result["iq_score"],
+                    percentile=result["percentile"],
+                    classification=result["classification"],
+                    duration_seconds=duration_seconds,
+                    domain_breakdown_json=json.dumps(result["domain_breakdown"], ensure_ascii=False),
+                )
+            except Exception as exc:
+                print(f"[IQ-ERROR] save_attempt failed: {exc}\n{traceback.format_exc()}")
+                return self._send_json(503, {"error": "Sonuç kaydedilirken geçici veritabanı hatası oluştu. Lütfen 'Bitir' butonuna tekrar basın."})
+
+            # 2. NON-CRITICAL SECOND: Update live norms & item stats (failure here NEVER loses the user's score)
+            if is_valid_norm_sample:
+                try:
+                    database.update_live_stats_batch(
+                        mcq_outcomes=mcq_outcomes,
+                        age_group=age_group,
+                        wmi_raw=wmi_raw,
+                        psi_raw=(psi_raw if psi_input_mode == "keyboard" else None),
+                    )
+                except Exception as exc:
+                    print(f"[IQ-WARN] Live stats update skipped (attempt {attempt_id} already saved): {exc}")
+
             now_utc = datetime.now(timezone.utc)
             cert_id = f"PM-{now_utc.strftime('%Y%m')}-{attempt_id:05d}"
 
@@ -315,12 +402,23 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         print(f"[IQ-SERVER] {self._client_ip()} - {format % args}")
 
 
+class PsyMetricsHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def handle_error(self, request, client_address):
+        _, exc_val, _ = sys.exc_info()
+        if isinstance(exc_val, (BrokenPipeError, ConnectionResetError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def run(port: int | None = None):
     database.init_db()
     env_port = os.environ.get("PORT")
     listen_port = int(env_port) if env_port else (port or 8765)
     host = "0.0.0.0" if env_port else "127.0.0.1"
-    server = ThreadingHTTPServer((host, listen_port), IQRequestHandler)
+    server = PsyMetricsHTTPServer((host, listen_port), IQRequestHandler)
     print(f"PsyMetrics IQ Test Platformu hazır: http://{host}:{listen_port}")
     try:
         server.serve_forever()

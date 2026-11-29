@@ -282,22 +282,22 @@ def score_test_submission(
         psi_z = max(-2.4, min(2.4, (psi_val - eff_psi_mean) / eff_psi_sd))
         psi_iq = max(62, min(142, int(round(100.0 + 15.0 * psi_z))))
 
-        # Composite IQ (g-weighted with realistic 1.12 SD-restoration factor)
+        # Composite IQ (g-weighted with calibrated 1.32 SD-restoration factor)
         weighted_avg = 0.32 * pri_iq + 0.28 * vci_iq + 0.22 * wmi_iq + 0.18 * psi_iq
         raw_cci = 100.0 + 1.32 * (weighted_avg - 100.0)
         cci = max(60, min(145, int(round(raw_cci))))
 
-        # Combined Standard Error of Measurement (in IQ points) -> 90% CI (~1.64 * SEM)
-        sem_pri = pri_se * 15.0
-        sem_vci = vci_se * 15.0
-        sem_wmi = 8.5
-        sem_psi = 8.0
+        # Combined Standard Error of Measurement (SEM) — realistic ±4 to ±7 band, always symmetric
+        sem_pri = min(11.0, pri_se * 15.0)
+        sem_vci = min(11.0, vci_se * 15.0)
+        sem_wmi = 7.0
+        sem_psi = 6.5
         combined_sem = math.sqrt(
             (0.32 * sem_pri) ** 2 + (0.28 * sem_vci) ** 2 + (0.22 * sem_wmi) ** 2 + (0.18 * sem_psi) ** 2
-        ) * 1.25
-        ci_margin = max(4, min(10, int(round(combined_sem * 1.35))))
-        ci_low = max(60, cci - ci_margin)
-        ci_high = min(148, cci + ci_margin)
+        ) * 1.15
+        ci_margin = max(4, min(7, int(round(combined_sem))))
+        ci_low = cci - ci_margin
+        ci_high = cci + ci_margin
 
         percentile = round(normal_cdf(cci, 100.0, 15.0) * 100.0, 2)
         cls = classify_iq(cci)

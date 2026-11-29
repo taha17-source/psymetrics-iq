@@ -10,19 +10,28 @@ const CITIES = [
   "London", "New York", "Tokyo", "Berlin", "Paris", "Amsterdam", "Zurich", "Seoul", "Singapore", "Toronto", "Sydney"
 ];
 
+const SESSION_KEY = "psymetrics_session_v2";
+const LETTERS = ["A", "B", "C", "D", "E", "F"];
+
 const state = {
   user: null,
+  token: null,
   tests: [],
   classificationTable: [],
+  cognitiveTable: [],
   selectedTestMeta: null,
   activeTest: null,
   currentIndex: 0,
   answers: {},
+  psiInputMode: "keyboard",
   timerInterval: null,
   remainingSeconds: 0,
   startedAtMs: 0,
   lastViewBeforeBoard: "view-onboarding",
   lastAttemptId: null,
+  lastResultData: null,
+  reviewFilter: "all",
+  optionDisplayMap: {}, // qid -> { origKey: displayLetter }
 };
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +45,38 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function getClientId() {
+  const k = "psymetrics_cid_v1";
+  try {
+    let cid = sessionStorage.getItem(k);
+    if (!cid) {
+      cid = "c_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem(k, cid);
+    }
+    return cid;
+  } catch (_) {
+    return "c_" + Math.random().toString(36).slice(2);
+  }
+}
+const CLIENT_ID = getClientId();
+
+function authHeaders(extra = {}) {
+  const h = { "X-Client-Id": CLIENT_ID, ...extra };
+  if (state.token) h["Authorization"] = `Bearer ${state.token}`;
+  return h;
+}
+
+async function refreshOnlineCount() {
+  if (document.visibilityState && document.visibilityState !== "visible") return;
+  try {
+    const r = await fetch(`/api/online?cid=${encodeURIComponent(CLIENT_ID)}`, { headers: { "X-Client-Id": CLIENT_ID } });
+    if (!r.ok) return;
+    const d = await r.json();
+    const el = $("online-count");
+    if (el && typeof d.online === "number") el.textContent = String(d.online);
+  } catch (_) {}
+}
+
 let activeModuleCleanup = null;
 function clearActiveModule() {
   if (typeof activeModuleCleanup === "function") {
@@ -44,30 +85,37 @@ function clearActiveModule() {
   }
 }
 
-let authMode = "register"; // "register" | "login"
-const SESSION_KEY = "psymetrics_user_v1";
+let authMode = "register";
 
-function saveSession(user) {
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(user)); } catch (_) {}
+function saveSession(user, token) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ user, token })); } catch (_) {}
 }
 
 function clearSession() {
-  try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+  try {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem("psymetrics_user_v1");
+  } catch (_) {}
 }
 
-function applyLoggedInUser(user) {
+function applyLoggedInUser(user, token) {
   state.user = user;
-  saveSession(user);
-  $("user-pill").textContent = `👤 ${user.username} · 📍 ${user.city}`;
+  if (token) state.token = token;
+  saveSession(state.user, state.token);
+  $("user-pill").textContent = `👤 ${user.username}`;
   $("user-pill").classList.remove("hidden");
   $("btn-logout").classList.remove("hidden");
 }
 
-function logoutUser() {
+async function logoutUser() {
   clearActiveModule();
   clearInterval(state.timerInterval);
   state.timerInterval = null;
+  if (state.token) {
+    fetch("/api/logout", { method: "POST", headers: authHeaders() }).catch(() => {});
+  }
   state.user = null;
+  state.token = null;
   clearSession();
   $("user-pill").classList.add("hidden");
   $("btn-logout").classList.add("hidden");
@@ -76,9 +124,10 @@ function logoutUser() {
 
 function showView(viewId, pushHistory = true) {
   if (viewId !== "view-quiz") clearActiveModule();
+  document.body.classList.toggle("in-quiz", viewId === "view-quiz");
   document.querySelectorAll(".view").forEach((v) => v.classList.add("hidden"));
   $(viewId).classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: "instant" });
   if (pushHistory) {
     try {
       const curState = history.state;
@@ -89,7 +138,6 @@ function showView(viewId, pushHistory = true) {
   }
 }
 
-// Handle mobile hardware/swipe Back button inside SPA instead of exiting site
 window.addEventListener("popstate", (e) => {
   const targetView = (e.state && e.state.view) || (state.user ? "view-tests" : "view-onboarding");
   if (state.timerInterval) {
@@ -119,18 +167,26 @@ function formatTime(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function shuffleArray(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 // ---------------- SVG RENDERERS ----------------
 let svgUid = 0;
 
-function renderCellSVG(cell, size = 92) {
+function renderCellSVG(cell, size = 86) {
   if (!cell) return `<div class="missing">?</div>`;
   const uid = ++svgUid;
   const c = cell.color || "#38bdf8";
 
-  // 1) 3x3 binary grid
   if (cell.grid3) {
     let rects = "";
-    const pad = 12, gap = 4, cellSz = (size - pad * 2 - gap * 2) / 3;
+    const pad = 10, gap = 4, cellSz = (size - pad * 2 - gap * 2) / 3;
     for (let i = 0; i < 9; i++) {
       const r = Math.floor(i / 3), col = i % 3;
       const x = pad + col * (cellSz + gap);
@@ -141,9 +197,8 @@ function renderCellSVG(cell, size = 92) {
     return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${rects}</svg>`;
   }
 
-  // 2) Line segments (XOR / OR / AND)
   if (cell.segments) {
-    const m = 18, e = size - 18, mid = size / 2;
+    const m = 16, e = size - 16, mid = size / 2;
     const map = {
       top:    `<line x1="${m}" y1="${m}" x2="${e}" y2="${m}" />`,
       bottom: `<line x1="${m}" y1="${e}" x2="${e}" y2="${e}" />`,
@@ -161,26 +216,24 @@ function renderCellSVG(cell, size = 92) {
     </svg>`;
   }
 
-  // 3) Arrow + rotation + dots
   if (cell.shape === "arrow") {
     const mid = size / 2;
     const rot = cell.rot || 0;
     const dotsCount = cell.dots || 0;
     let dotsSvg = "";
-    const startX = mid - ((dotsCount - 1) * 10) / 2;
+    const startX = mid - ((dotsCount - 1) * 9) / 2;
     for (let i = 0; i < dotsCount; i++) {
-      dotsSvg += `<circle cx="${startX + i * 10}" cy="${size - 12}" r="3.2" fill="${c}"/>`;
+      dotsSvg += `<circle cx="${startX + i * 9}" cy="${size - 10}" r="3" fill="${c}"/>`;
     }
     return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
       <g transform="rotate(${rot} ${mid} ${mid - 6})">
-        <line x1="${mid}" y1="${mid + 16}" x2="${mid}" y2="${mid - 22}" stroke="${c}" stroke-width="4.5" stroke-linecap="round"/>
-        <polyline points="${mid - 12},${mid - 10} ${mid},${mid - 24} ${mid + 12},${mid - 10}" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <line x1="${mid}" y1="${mid + 14}" x2="${mid}" y2="${mid - 20}" stroke="${c}" stroke-width="4.2" stroke-linecap="round"/>
+        <polyline points="${mid - 11},${mid - 9} ${mid},${mid - 22} ${mid + 11},${mid - 9}" fill="none" stroke="${c}" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
       </g>
       ${dotsSvg}
     </svg>`;
   }
 
-  // 4) Standard geometric shapes (with optional count, fill, inner shape)
   const defs = cell.fill === "striped"
     ? `<defs><pattern id="st_${uid}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="${c}" stroke-width="2.5"/></pattern></defs>`
     : "";
@@ -198,17 +251,17 @@ function renderCellSVG(cell, size = 92) {
   let body = "";
   const mid = size / 2;
   if (count === 1) {
-    body += drawShape(cell.shape, mid, mid, 24, fillAttr, c);
+    body += drawShape(cell.shape, mid, mid, size * 0.27, fillAttr, c);
     if (cell.inner) {
-      body += drawShape(cell.inner, mid, mid, 10, cell.innerColor || "#f59e0b", cell.innerColor || "#f59e0b");
+      body += drawShape(cell.inner, mid, mid, size * 0.11, cell.innerColor || "#f59e0b", cell.innerColor || "#f59e0b");
     }
   } else if (count === 2) {
-    body += drawShape(cell.shape, mid - 18, mid, 13, fillAttr, c);
-    body += drawShape(cell.shape, mid + 18, mid, 13, fillAttr, c);
+    body += drawShape(cell.shape, mid - size * 0.2, mid, size * 0.145, fillAttr, c);
+    body += drawShape(cell.shape, mid + size * 0.2, mid, size * 0.145, fillAttr, c);
   } else if (count === 3) {
-    body += drawShape(cell.shape, mid, mid - 16, 11, fillAttr, c);
-    body += drawShape(cell.shape, mid - 18, mid + 15, 11, fillAttr, c);
-    body += drawShape(cell.shape, mid + 18, mid + 15, 11, fillAttr, c);
+    body += drawShape(cell.shape, mid, mid - size * 0.18, size * 0.125, fillAttr, c);
+    body += drawShape(cell.shape, mid - size * 0.2, mid + size * 0.16, size * 0.125, fillAttr, c);
+    body += drawShape(cell.shape, mid + size * 0.2, mid + size * 0.16, size * 0.125, fillAttr, c);
   }
 
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${defs}${body}</svg>`;
@@ -230,14 +283,10 @@ function renderFaceSymbol(sym, cx, cy) {
   }
 }
 
-function renderCubeSVG(cube, size = 120) {
-  // Isometric cube centered in 120x120 viewBox
+function renderCubeSVG(cube, size = 110) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 120 120">
-    <!-- Top face -->
     <polygon points="60,12 106,36 60,60 14,36" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
-    <!-- Left face -->
     <polygon points="14,36 60,60 60,108 14,84" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
-    <!-- Right face -->
     <polygon points="106,36 60,60 60,108 106,84" fill="#162033" stroke="#64748b" stroke-width="2"/>
     ${renderFaceSymbol(cube.top, 60, 36)}
     ${renderFaceSymbol(cube.left, 37, 72)}
@@ -245,36 +294,75 @@ function renderCubeSVG(cube, size = 120) {
   </svg>`;
 }
 
+function renderVisualBlock(visual, compact = false) {
+  if (!visual || visual.type === "none" || visual.type === "odd_one_out") return "";
+  const cellSz = compact ? 64 : 84;
+  if (visual.type === "matrix3x3") {
+    const cellsHtml = visual.cells.map((cell) =>
+      `<div class="matrix-cell${cell === null ? " missing" : ""}">${cell === null ? "?" : renderCellSVG(cell, cellSz)}</div>`
+    ).join("");
+    return `<div class="matrix-grid">${cellsHtml}</div>`;
+  }
+  if (visual.type === "cube3d") {
+    const sz = compact ? 96 : (window.innerWidth <= 640 ? 112 : 140);
+    return `<div style="text-align:center;">
+      <div class="muted small" style="margin-bottom:4px;">Referans Küp</div>
+      ${renderCubeSVG(visual.ref, sz)}
+    </div>`;
+  }
+  if (visual.type === "analogy") {
+    const sz = compact ? 54 : 68;
+    return `<div class="analogy-box">
+      <div class="analogy-pair">
+        <div class="analogy-cell">${renderCellSVG(visual.a, sz)}</div>
+        <span class="analogy-arrow">→</span>
+        <div class="analogy-cell">${renderCellSVG(visual.b, sz)}</div>
+      </div>
+      <span class="analogy-sep">ise</span>
+      <div class="analogy-pair">
+        <div class="analogy-cell">${renderCellSVG(visual.c, sz)}</div>
+        <span class="analogy-arrow">→</span>
+        <div class="analogy-cell missing">?</div>
+      </div>
+    </div>`;
+  }
+  if (visual.type === "sequence_visual") {
+    const sz = compact ? 48 : 58;
+    const itemsHtml = visual.items.map((cell) => `<div class="seq-cell">${renderCellSVG(cell, sz)}</div>`).join("");
+    return `<div class="seq-row">${itemsHtml}<div class="seq-cell missing">?</div></div>`;
+  }
+  if (visual.type === "numgrid") {
+    const cellsHtml = visual.cells.map((v) =>
+      `<div class="num-cell${v === "?" ? " missing" : ""}">${escapeHtml(v)}</div>`
+    ).join("");
+    return `<div class="num-grid">${cellsHtml}</div>`;
+  }
+  return "";
+}
+
 function renderBellCurveSVG(iq) {
-  const w = 440, h = 130, padX = 24, baseY = 104;
+  const w = 440, h = 124, padX = 24, baseY = 98;
   const minIQ = 55, maxIQ = 145;
   const xOf = (val) => padX + ((val - minIQ) / (maxIQ - minIQ)) * (w - padX * 2);
   const yOf = (val) => {
     const z = (val - 100) / 15;
-    const pdf = Math.exp(-0.5 * z * z);
-    return baseY - pdf * 78;
+    return baseY - Math.exp(-0.5 * z * z) * 72;
   };
-
   let pts = [];
-  for (let v = minIQ; v <= maxIQ; v += 1) {
-    pts.push(`${xOf(v).toFixed(1)},${yOf(v).toFixed(1)}`);
-  }
+  for (let v = minIQ; v <= maxIQ; v += 1) pts.push(`${xOf(v).toFixed(1)},${yOf(v).toFixed(1)}`);
   const pathD = `M ${xOf(minIQ)},${baseY} L ${pts.join(" L ")} L ${xOf(maxIQ)},${baseY} Z`;
   const clampedIQ = Math.max(minIQ, Math.min(maxIQ, iq));
-  const ux = xOf(clampedIQ);
-  const uy = yOf(clampedIQ);
-
+  const ux = xOf(clampedIQ), uy = yOf(clampedIQ);
   const ticks = [70, 85, 100, 115, 130, 145].map((t) =>
     `<text x="${xOf(t)}" y="${baseY + 18}" fill="#94a3b8" font-size="11" text-anchor="middle">${t}</text>`
   ).join("");
-
   const gradId = `bellGrad_${++svgUid}`;
-  const labelX = Math.max(padX + 26, Math.min(w - padX - 26, ux));
+  const labelX = Math.max(padX + 28, Math.min(w - padX - 28, ux));
   return `<svg width="100%" viewBox="0 0 ${w} ${h}">
     <defs>
       <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.18"/>
-        <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.35"/>
+        <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.34"/>
         <stop offset="100%" stop-color="#a855f7" stop-opacity="0.45"/>
       </linearGradient>
     </defs>
@@ -304,7 +392,6 @@ async function init() {
     dl.appendChild(opt);
   });
 
-  // Load tests metadata safely so listeners always attach even on transient error
   try {
     const res = await fetch("/api/tests");
     if (!res.ok) throw new Error("Testler yüklenemedi.");
@@ -313,13 +400,12 @@ async function init() {
     state.classificationTable = data.classification_table || [];
     state.cognitiveTable = data.cognitive_table || [];
     renderTestsGrid();
-  } catch (err) {
+  } catch (_) {
     const errBox = $("onboarding-error");
     errBox.textContent = "Sunucuya bağlanılamadı. Lütfen sayfayı yenileyin.";
     errBox.classList.remove("hidden");
   }
 
-  // Auth tab switching (Kayıt Ol / Giriş Yap)
   const setAuthMode = (mode) => {
     authMode = mode;
     const isReg = mode === "register";
@@ -328,8 +414,8 @@ async function init() {
     $("register-only-fields").classList.toggle("hidden", !isReg);
     $("input-city").required = isReg;
     $("input-age").required = isReg;
-    $("btn-continue").textContent = isReg ? "Hesap Aç ve Devam Et →" : "Giriş Yap ve Devam Et →";
-    $("username-status").textContent = isReg ? "Herkeste farklı olmalıdır." : "Daha önce açtığınız kullanıcı adını girin.";
+    $("btn-continue").textContent = isReg ? "Hesap Aç ve Başla →" : "Giriş Yap →";
+    $("username-status").textContent = isReg ? "Sıralamada görünecek takma adınız." : "Kayıtlı kullanıcı adınızı girin.";
     $("username-status").className = "field-hint";
     $("onboarding-error").classList.add("hidden");
   };
@@ -337,7 +423,7 @@ async function init() {
   $("tab-login").addEventListener("click", () => setAuthMode("login"));
   $("btn-logout").addEventListener("click", () => logoutUser());
   $("btn-exit-quiz").addEventListener("click", () => {
-    if (confirm("Testten çıkmak istediğinize emin misiniz? Mevcut ilerlemeniz kaydedilmeyecek.")) {
+    if (confirm("Testten çıkmak istediğinize emin misiniz? İlerlemeniz kaydedilmeyecek.")) {
       clearInterval(state.timerInterval);
       state.timerInterval = null;
       clearActiveModule();
@@ -345,22 +431,33 @@ async function init() {
     }
   });
 
-  // Auto-restore saved account from localStorage if still valid on server
+  // Restore token-authenticated session (never wipe session on temporary 502/503 wake-up!)
   try {
     const savedRaw = localStorage.getItem(SESSION_KEY);
     if (savedRaw) {
       const saved = JSON.parse(savedRaw);
-      if (saved && saved.id) {
-        const meRes = await fetch(`/api/me?user_id=${encodeURIComponent(saved.id)}`);
+      if (saved && saved.token) {
+        state.token = saved.token;
+        let meRes = await fetch("/api/me", { headers: authHeaders() });
+        if (meRes.status === 502 || meRes.status === 503 || meRes.status === 504) {
+          await new Promise((r) => setTimeout(r, 1200));
+          meRes = await fetch("/api/me", { headers: authHeaders() });
+        }
         if (meRes.ok) {
           const meData = await meRes.json();
           if (meData.user) {
-            applyLoggedInUser(meData.user);
+            applyLoggedInUser(meData.user, saved.token);
             history.replaceState({ view: "view-tests" }, "", "#tests");
             showView("view-tests", false);
           }
-        } else {
+        } else if (meRes.status === 401) {
+          state.token = null;
           clearSession();
+        } else if (saved.user) {
+          // Keep cached user view if DB is momentarily waking up
+          applyLoggedInUser(saved.user, saved.token);
+          history.replaceState({ view: "view-tests" }, "", "#tests");
+          showView("view-tests", false);
         }
       }
     } else {
@@ -368,14 +465,16 @@ async function init() {
     }
   } catch (_) {}
 
-  // Username live uniqueness check (only in register mode)
+  refreshOnlineCount();
+
+  // Live username check
   let checkTimer = null;
   $("input-username").addEventListener("input", (e) => {
     const val = e.target.value.trim();
     const hint = $("username-status");
     clearTimeout(checkTimer);
     if (authMode !== "register") {
-      hint.textContent = "Daha önce açtığınız kullanıcı adını girin.";
+      hint.textContent = "Kayıtlı kullanıcı adınızı girin.";
       hint.className = "field-hint";
       return;
     }
@@ -395,11 +494,11 @@ async function init() {
           hint.textContent = "✓ Bu kullanıcı adı kullanılabilir.";
           hint.className = "field-hint ok";
         } else {
-          hint.textContent = "✗ Bu kullanıcı adı alınmış (sizinse 'Mevcut Hesaba Giriş' sekmesini kullanın).";
+          hint.textContent = "✗ Bu kullanıcı adı alınmış (sizinse 'Giriş Yap' sekmesini kullanın).";
           hint.className = "field-hint bad";
         }
       } catch (_) {}
-    }, 250);
+    }, 280);
   });
 
   $("onboarding-form").addEventListener("submit", async (e) => {
@@ -428,17 +527,17 @@ async function init() {
         errBox.classList.remove("hidden");
         return;
       }
-      applyLoggedInUser(d.user);
+      applyLoggedInUser(d.user, d.token);
       showView("view-tests");
     } catch (_) {
-      errBox.textContent = "Bağlantı hatası oluştu. Lütfen tekrar deneyin.";
+      errBox.textContent = "Sunucuya bağlanılamadı. Lütfen tekrar deneyin.";
       errBox.classList.remove("hidden");
     } finally {
       btn.disabled = false;
     }
   });
 
-  // Navigation buttons
+  // Nav & actions
   $("brand-home").addEventListener("click", () => {
     if (state.timerInterval) return;
     showView(state.user ? "view-tests" : "view-onboarding");
@@ -458,11 +557,10 @@ async function init() {
     $("exam-res-empty").classList.remove("hidden");
   });
   $("btn-nav-leaderboard").addEventListener("click", () => {
-    if (state.timerInterval) return; // do not escape active quiz
+    if (state.timerInterval) return;
     openLeaderboard();
   });
   $("btn-hero-leaderboard").addEventListener("click", () => openLeaderboard());
-  $("btn-open-board-from-tests").addEventListener("click", () => openLeaderboard());
   $("btn-back-to-tests").addEventListener("click", () => showView("view-tests"));
   $("btn-start-test").addEventListener("click", () => startActiveTest());
   $("btn-prev-q").addEventListener("click", () => { if (state.currentIndex > 0) { state.currentIndex--; renderQuestion(); } });
@@ -471,6 +569,20 @@ async function init() {
   $("btn-result-board").addEventListener("click", () => openLeaderboard(state.activeTest ? state.activeTest.id : "all", "world"));
   $("btn-result-another").addEventListener("click", () => showView("view-tests"));
   $("btn-board-back").addEventListener("click", () => showView(state.lastViewBeforeBoard || (state.user ? "view-tests" : "view-onboarding")));
+
+  // Certificate download & PDF print
+  $("btn-download-cert").addEventListener("click", () => downloadCertificatePNG());
+  $("btn-print-cert").addEventListener("click", () => printCertificatePDF());
+
+  // Review filters
+  document.querySelectorAll(".review-filters .filter-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".review-filters .filter-chip").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.reviewFilter = btn.dataset.filter;
+      if (state.lastResultData) renderReviewList(state.lastResultData.review || []);
+    });
+  });
 
   $("filter-test").addEventListener("change", () => loadLeaderboard());
   $("filter-scope").addEventListener("change", () => {
@@ -485,7 +597,6 @@ async function init() {
 function renderTestsGrid() {
   const grid = $("tests-grid");
   grid.innerHTML = "";
-
   const mainTests = state.tests.filter((t) => t.is_full_iq);
   const subTests = state.tests.filter((t) => !t.is_full_iq);
 
@@ -494,18 +605,17 @@ function renderTestsGrid() {
     card.className = "test-card" + (featured ? " featured-card" : "");
     card.innerHTML = `
       <div>
-        <span class="badge ${featured ? "" : "open"}">${featured ? "⭐ ÖNERİLEN ANA TEST · TAHMİNİ IQ (SD=15)" : t.badge}</span>
-        <h3>${t.title}</h3>
-        <div class="test-inst">${t.institution}</div>
-        <p class="muted small" style="margin-top:10px; line-height:1.6;">${t.short_desc}</p>
+        <span class="badge ${featured ? "" : "open"}">${featured ? "⭐ ÖNERİLEN ANA TEST · TAHMİNİ IQ" : escapeHtml(t.badge)}</span>
+        <h3>${escapeHtml(t.title)}</h3>
+        <p class="muted small" style="margin-top:8px;">${escapeHtml(t.short_desc)}</p>
       </div>
       <div>
         <div class="test-meta">
-          <span>📝 ${t.question_count} Bölüm/Soru</span>
+          <span>📝 ${t.question_count} Soru/Bölüm</span>
           <span>⏱️ ${t.duration_minutes} dk</span>
-          <span>📊 ${featured ? "Tahmini IQ (60–145)" : t.metric_name}</span>
+          <span>📊 ${featured ? "IQ + Belge" : escapeHtml(t.metric_name)}</span>
         </div>
-        <button class="btn ${featured ? "btn-primary btn-lg" : "btn-outline"}" style="width:100%; margin-top:14px;">İncele ve Başla →</button>
+        <button class="btn ${featured ? "btn-primary btn-lg" : "btn-outline"} btn-full" style="margin-top:12px;">Seç ve Başla →</button>
       </div>
     `;
     card.querySelector("button").addEventListener("click", () => openBriefing(t));
@@ -515,7 +625,7 @@ function renderTestsGrid() {
   if (mainTests.length) {
     const sec1 = document.createElement("div");
     sec1.className = "tests-section-label";
-    sec1.innerHTML = `<strong>1. Genel IQ Ölçümü (4 İndeksli)</strong> <span class="muted small">— Hafıza, işlem hızı, sözel mantık ve görsel zekâyı birlikte ölçer</span>`;
+    sec1.innerHTML = `<strong>1. Genel IQ Ölçümü</strong> — 4 temel zihinsel alanı birlikte ölçer`;
     grid.appendChild(sec1);
     mainTests.forEach((t) => grid.appendChild(buildCard(t, true)));
   }
@@ -523,7 +633,7 @@ function renderTestsGrid() {
   if (subTests.length) {
     const sec2 = document.createElement("div");
     sec2.className = "tests-section-label";
-    sec2.innerHTML = `<strong>2. Özel Bilişsel Yetenek Testleri (0–100 Skoru)</strong> <span class="muted small">— Doğrudan IQ vermez; saf mantık veya g-faktörünü ölçer</span>`;
+    sec2.innerHTML = `<strong>2. Özel Yetenek Testleri (0–100)</strong> — Tek alanda pratik ve değerlendirme`;
     grid.appendChild(sec2);
     subTests.forEach((t) => grid.appendChild(buildCard(t, false)));
   }
@@ -536,46 +646,43 @@ function openBriefing(testMeta) {
   $("briefing-badge").className = `badge ${isFSIQ ? "" : "open"}`;
   $("briefing-title").textContent = testMeta.title;
   $("briefing-institution").textContent = testMeta.institution;
-  $("briefing-what").innerHTML = `<strong>Bu Test Neyi Ölçer?</strong><br/>${testMeta.what_it_measures}`;
-
+  $("briefing-what").innerHTML = testMeta.what_it_measures;
   $("briefing-meta").innerHTML = `
-    <span class="meta-chip">📝 ${testMeta.question_count} Soru/Modül</span>
+    <span class="meta-chip">📝 ${testMeta.question_count} Bölüm</span>
     <span class="meta-chip">⏱️ ${testMeta.duration_minutes} Dakika</span>
-    <span class="meta-chip">📊 ${testMeta.metric_name}</span>
+    <span class="meta-chip">📊 ${escapeHtml(testMeta.metric_name)}</span>
   `;
-
-  $("briefing-rules").innerHTML = testMeta.rules.map((r) => `<li>${r}</li>`).join("");
+  $("briefing-rules").innerHTML = testMeta.rules.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
 
   if (isFSIQ) {
-    $("briefing-table-title").textContent = "IQ Sınıflandırma Tablosu (Wechsler / Mensa · SD=15)";
-    $("briefing-table-sub").textContent = "Bileşik Bilişsel Endeks (CCI — Tahmini Tam Ölçek IQ) puanı Ortalama = 100, SD = 15 çan eğrisine göre hesaplanır.";
-    $("briefing-col-range").textContent = "IQ Aralığı";
+    $("briefing-table-title").textContent = "IQ Düzey Tablosu (SD=15)";
+    $("briefing-table-sub").textContent = "Ortalama = 100, Standart Sapma = 15 çan eğrisi.";
+    $("briefing-col-range").textContent = "IQ";
     $("briefing-iq-table").innerHTML = state.classificationTable.map((row) => `
       <tr>
-        <td><span class="iq-dot" style="background:${row.color}"></span><strong>${row.min >= 145 ? "145+" : (row.min <= 69 ? "≤ 69" : `${row.min}–${row.max}`)}</strong></td>
-        <td>${row.label}</td>
-        <td>${row.percentile}</td>
-        <td class="muted">${row.rarity}</td>
+        <td><span class="iq-dot" style="background:${row.color}"></span><strong>${row.min >= 140 ? "140+" : (row.min <= 69 ? "≤ 69" : `${row.min}–${row.max}`)}</strong></td>
+        <td>${escapeHtml(row.label)}</td>
+        <td>${escapeHtml(row.percentile)}</td>
+        <td class="muted">${escapeHtml(row.rarity)}</td>
       </tr>
     `).join("");
   } else {
-    $("briefing-table-title").textContent = `${testMeta.metric_name} — Düzey Tablosu`;
-    $("briefing-table-sub").textContent = "Bu test doğrudan klinik IQ vermez; ölçtüğü bilişsel kapasiteyi 0–100 standart ölçekte raporlar.";
-    $("briefing-col-range").textContent = "Puan (0–100)";
+    $("briefing-table-title").textContent = `${testMeta.metric_name} Tablosu`;
+    $("briefing-table-sub").textContent = "0–100 standart ölçek değerlendirmesi.";
+    $("briefing-col-range").textContent = "Puan";
     $("briefing-iq-table").innerHTML = state.cognitiveTable.map((row) => `
       <tr>
         <td><span class="iq-dot" style="background:${row.color}"></span><strong>${row.min}–${row.max}</strong></td>
-        <td>${row.label}</td>
-        <td>${row.percentile}</td>
-        <td class="muted">${row.rarity}</td>
+        <td>${escapeHtml(row.label)}</td>
+        <td>${escapeHtml(row.percentile)}</td>
+        <td class="muted">${escapeHtml(row.rarity)}</td>
       </tr>
     `).join("");
   }
-
   showView("view-briefing");
 }
 
-// ---------------- ACTIVE QUIZ ----------------
+// ---------------- ACTIVE QUIZ (SHUFFLED OPTIONS + FOCUS MODE) ----------------
 async function startActiveTest() {
   const btn = $("btn-start-test");
   if (btn.disabled || !state.selectedTestMeta) return;
@@ -583,14 +690,31 @@ async function startActiveTest() {
   try {
     const res = await fetch(`/api/tests/${state.selectedTestMeta.id}`);
     if (!res.ok) throw new Error("Test yüklenemedi.");
-    state.activeTest = await res.json();
+    const rawTest = await res.json();
+
+    // Shuffle options per attempt so no letter (A/B/C/D) is ever biased
+    state.optionDisplayMap = {};
+    rawTest.questions.forEach((q) => {
+      if (q.type === "mcq" && Array.isArray(q.options) && q.options.length > 1) {
+        const shuffled = shuffleArray(q.options);
+        const map = {};
+        q.options = shuffled.map((opt, idx) => {
+          const disp = LETTERS[idx] || opt.key;
+          map[opt.key] = disp;
+          return { ...opt, origKey: opt.key, displayKey: disp };
+        });
+        state.optionDisplayMap[q.id] = map;
+      }
+    });
+
+    state.activeTest = rawTest;
     state.currentIndex = 0;
     state.answers = {};
+    state.psiInputMode = ("ontouchstart" in window || navigator.maxTouchPoints > 0) ? "touch" : "keyboard";
     state.startedAtMs = Date.now();
     const endTimeMs = state.startedAtMs + state.activeTest.duration_minutes * 60 * 1000;
     state.remainingSeconds = state.activeTest.duration_minutes * 60;
 
-    $("quiz-test-title").textContent = state.activeTest.title;
     updateTimerUI();
     clearInterval(state.timerInterval);
     state.timerInterval = setInterval(() => {
@@ -622,18 +746,11 @@ function renderQuestion() {
   clearActiveModule();
   const qs = state.activeTest.questions;
   const q = qs[state.currentIndex];
-  $("quiz-progress-text").textContent = `Soru ${state.currentIndex + 1} / ${qs.length}`;
+  $("quiz-progress-text").textContent = `${state.currentIndex + 1} / ${qs.length}`;
   $("quiz-domain-tag").textContent = q.domain;
-  $("quiz-diff-tag").textContent = q.difficulty_label;
   $("quiz-progress-bar").style.width = `${((state.currentIndex + 1) / qs.length) * 100}%`;
-
-  const srcBadge = $("quiz-source-badge");
-  srcBadge.textContent = q.source_label || "";
-  srcBadge.className = "source-badge" + ((q.source_label || "").includes("Açık Kaynak") ? " academic" : "");
-
   $("quiz-prompt").textContent = q.prompt;
 
-  // Visual & Interactive modules
   const vis = $("quiz-visual");
   const optsWrap = $("quiz-options");
   vis.innerHTML = "";
@@ -644,46 +761,32 @@ function renderQuestion() {
   } else if (q.type === "symbol_coding") {
     renderSymbolCodingModule(q, vis);
   } else {
-    if (q.visual.type === "matrix3x3") {
-      const grid = document.createElement("div");
-      grid.className = "matrix-grid";
-      q.visual.cells.forEach((cell) => {
-        const d = document.createElement("div");
-        d.className = "matrix-cell" + (cell === null ? " missing" : "");
-        d.innerHTML = cell === null ? "?" : renderCellSVG(cell, 92);
-        grid.appendChild(d);
-      });
-      vis.appendChild(grid);
-    } else if (q.visual.type === "cube3d") {
-      vis.innerHTML = `<div style="text-align:center;">
-        <div class="muted small" style="margin-bottom:6px;">Referans Küp</div>
-        ${renderCubeSVG(q.visual.ref, 148)}
-      </div>`;
-    }
+    vis.innerHTML = renderVisualBlock(q.visual, false);
 
-    const isTextOnly = q.visual.type === "none";
-    optsWrap.className = "quiz-options" + (isTextOnly ? " text-mode" : "");
+    const hasVisualOpts = q.options.some((o) => o.cell || o.cube);
+    optsWrap.className = "quiz-options" + (hasVisualOpts ? "" : " text-mode");
 
     q.options.forEach((opt) => {
+      const origKey = opt.origKey || opt.key;
+      const dispKey = opt.displayKey || opt.key;
       const btn = document.createElement("button");
-      const isSel = state.answers[q.id] === opt.key;
-      btn.className = "opt-btn" + (isTextOnly ? "" : " visual-opt") + (isSel ? " selected" : "");
+      const isSel = state.answers[q.id] === origKey;
+      btn.className = "opt-btn" + (hasVisualOpts ? " visual-opt" : "") + (isSel ? " selected" : "");
       if (opt.cell) {
-        btn.innerHTML = `<span class="opt-key">${opt.key}</span>${renderCellSVG(opt.cell, 84)}`;
+        btn.innerHTML = `<span class="opt-key">${dispKey}</span>${renderCellSVG(opt.cell, 76)}`;
       } else if (opt.cube) {
-        btn.innerHTML = `<span class="opt-key">${opt.key}</span>${renderCubeSVG(opt.cube, 108)}`;
+        btn.innerHTML = `<span class="opt-key">${dispKey}</span>${renderCubeSVG(opt.cube, 86)}`;
       } else {
-        btn.innerHTML = `<span class="opt-key">${opt.key}</span><span>${opt.text}</span>`;
+        btn.innerHTML = `<span class="opt-key">${dispKey}</span><span>${escapeHtml(opt.text)}</span>`;
       }
       btn.addEventListener("click", () => {
-        state.answers[q.id] = opt.key;
+        state.answers[q.id] = origKey;
         renderQuestion();
       });
       optsWrap.appendChild(btn);
     });
   }
 
-  // Dots
   const dots = $("quiz-dots");
   dots.innerHTML = "";
   qs.forEach((item, idx) => {
@@ -704,8 +807,8 @@ function renderDigitSpanModule(q, container) {
   const existing = state.answers[q.id];
   if (existing && existing.done) {
     container.innerHTML = `<div class="interactive-box">
-      <h3 style="color:var(--success);">✓ Çalışma Belleği Modülü Tamamlandı</h3>
-      <p class="muted small" style="margin-top:8px;">Yanıtlarınız kaydedildi; sonuçlar test bitiminde hesaplanacak. Sonraki bölüme geçebilirsiniz.</p>
+      <h3 style="color:var(--success);">✓ Hafıza Bölümü Tamamlandı</h3>
+      <p class="muted small" style="margin-top:6px;">Yanıtlarınız kaydedildi. Sonraki bölüme geçebilirsiniz.</p>
     </div>`;
     return;
   }
@@ -716,9 +819,9 @@ function renderDigitSpanModule(q, container) {
   box.className = "interactive-box";
   container.appendChild(box);
 
-  function saveProgress(done) {
+  const saveProgress = (done) => {
     state.answers[q.id] = { trialIdx, passed, total: q.trials.length, done };
-  }
+  };
 
   function showStartTrial() {
     if (trialIdx >= q.trials.length) {
@@ -728,7 +831,7 @@ function renderDigitSpanModule(q, container) {
     }
     const tr = q.trials[trialIdx];
     box.innerHTML = `
-      <div class="pill-tag">${tr.label}</div>
+      <div class="pill-tag">${escapeHtml(tr.label)}</div>
       <div class="digit-flash" id="ds-flash">Hazır</div>
       <button class="btn btn-primary" id="ds-start-btn">Sayıları Göster</button>
     `;
@@ -737,7 +840,7 @@ function renderDigitSpanModule(q, container) {
 
   function runFlash(tr) {
     box.innerHTML = `
-      <div class="pill-tag">${tr.label}</div>
+      <div class="pill-tag">${escapeHtml(tr.label)}</div>
       <div class="digit-flash" id="ds-flash">•</div>
       <div class="muted small">Dikkatle izleyin...</div>
     `;
@@ -765,9 +868,9 @@ function renderDigitSpanModule(q, container) {
   function askInput(tr) {
     const dirText = tr.mode === "backward" ? "TERSTEN (sondan başa)" : "DÜZDEN (sırasıyla)";
     box.innerHTML = `
-      <div class="pill-tag">${tr.label}</div>
-      <p style="margin:14px 0 10px;">Gördüğünüz rakamları <strong>${dirText}</strong> yazın:</p>
-      <input type="text" id="ds-input" inputmode="numeric" autocomplete="off" style="max-width:240px; text-align:center; font-size:22px; letter-spacing:4px; margin:0 auto 14px; display:block;" />
+      <div class="pill-tag">${escapeHtml(tr.label)}</div>
+      <p style="margin:12px 0 8px; font-size:14px;">Rakamları <strong>${dirText}</strong> yazın:</p>
+      <input type="text" id="ds-input" inputmode="numeric" autocomplete="off" style="max-width:220px; text-align:center; font-size:22px; letter-spacing:4px; margin:0 auto 12px; display:block;" />
       <button class="btn btn-primary" id="ds-submit">Onayla</button>
     `;
     const inp = box.querySelector("#ds-input");
@@ -792,8 +895,8 @@ function renderSymbolCodingModule(q, container) {
   const existing = state.answers[q.id];
   if (existing && existing.done) {
     container.innerHTML = `<div class="interactive-box">
-      <h3 style="color:var(--success);">✓ İşlem Hızı Modülü Tamamlandı</h3>
-      <p class="muted small" style="margin-top:8px;">Yanıtlarınız kaydedildi; tüm sonuçlar test bitiminde hesaplanacak. "Testi Bitir ve Hesapla" butonuna basabilirsiniz.</p>
+      <h3 style="color:var(--success);">✓ İşlem Hızı Bölümü Tamamlandı</h3>
+      <p class="muted small" style="margin-top:6px;">Tüm yanıtlarınız kaydedildi. "Bitir ✓" butonuna basarak sonucunuzu görebilirsiniz.</p>
     </div>`;
     return;
   }
@@ -811,8 +914,8 @@ function renderSymbolCodingModule(q, container) {
 
   box.innerHTML = `
     <div class="coding-key-bar">${keyHtml}</div>
-    <p class="muted small" style="margin-bottom:16px;">60 saniye boyunca ekranda çıkan sembolün karşılık geldiği rakama hızla basın.</p>
-    <button class="btn btn-primary btn-lg" id="psi-start-btn">60 Saniyelik Testi Başlat</button>
+    <p class="muted small" style="margin-bottom:14px;">60 saniye boyunca çıkan sembolün karşılık geldiği rakama hızla basın.</p>
+    <button class="btn btn-primary btn-lg" id="psi-start-btn">60 Saniyeyi Başlat</button>
   `;
 
   box.querySelector("#psi-start-btn").addEventListener("click", () => {
@@ -821,18 +924,20 @@ function renderSymbolCodingModule(q, container) {
     let secLeft = durationSec;
     let correct = 0;
     let wrong = 0;
+    let keyHits = 0;
+    let tapHits = 0;
     const validDigits = new Set(q.key_map.map((k) => k.digit));
     let currentTarget = q.key_map[Math.floor(Math.random() * q.key_map.length)];
 
     box.innerHTML = `
-      <div style="display:flex; justify-content:space-between; margin-bottom:10px; font-size:13px;">
+      <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:13px;">
         <span>Kalan: <strong id="psi-sec" style="color:var(--primary);">${secLeft}s</strong></span>
-        <span>İşlenen: <strong id="psi-total" style="color:var(--text);">0</strong></span>
+        <span>İşlenen: <strong id="psi-total">0</strong></span>
       </div>
       <div class="coding-key-bar">${keyHtml}</div>
       <div class="coding-target" id="psi-target">${currentTarget.symbol}</div>
       <div class="coding-pad">
-        ${q.key_map.map((k) => `<button class="coding-btn" data-d="${k.digit}">${k.digit}</button>`).join("")}
+        ${q.key_map.map((k) => `<button type="button" class="coding-btn" data-d="${k.digit}">${k.digit}</button>`).join("")}
       </div>
     `;
 
@@ -843,26 +948,24 @@ function renderSymbolCodingModule(q, container) {
       if (tEl) tEl.textContent = currentTarget.symbol;
     };
 
-    const handlePick = (digit) => {
+    const handlePick = (digit, source) => {
       if (secLeft <= 0) return;
-      if (digit === currentTarget.digit) {
-        correct++;
-      } else {
-        wrong++;
-      }
+      if (source === "keyboard") keyHits++; else tapHits++;
+      state.psiInputMode = keyHits >= tapHits ? "keyboard" : "touch";
+      if (digit === currentTarget.digit) correct++; else wrong++;
       const totEl = box.querySelector("#psi-total");
       if (totEl) totEl.textContent = correct + wrong;
-      state.answers[q.id] = { correct, wrong, done: false };
+      state.answers[q.id] = { correct, wrong, done: false, input_mode: state.psiInputMode };
       nextSym();
     };
 
     box.querySelectorAll(".coding-btn").forEach((b) => {
-      b.addEventListener("click", () => handlePick(b.dataset.d));
+      b.addEventListener("click", () => handlePick(b.dataset.d, "touch"));
     });
 
     const onKey = (e) => {
       if (e.repeat) return;
-      if (validDigits.has(e.key)) handlePick(e.key);
+      if (validDigits.has(e.key)) handlePick(e.key, "keyboard");
     };
     window.addEventListener("keydown", onKey);
 
@@ -874,7 +977,7 @@ function renderSymbolCodingModule(q, container) {
         clearInterval(iv);
         window.removeEventListener("keydown", onKey);
         activeModuleCleanup = null;
-        state.answers[q.id] = { correct, wrong, done: true };
+        state.answers[q.id] = { correct, wrong, done: true, input_mode: state.psiInputMode };
         renderQuestion();
       }
     }, 250);
@@ -882,7 +985,7 @@ function renderSymbolCodingModule(q, container) {
       clearInterval(iv);
       window.removeEventListener("keydown", onKey);
       if (correct > 0 || wrong > 0) {
-        state.answers[q.id] = { correct, wrong, done: true };
+        state.answers[q.id] = { correct, wrong, done: true, input_mode: state.psiInputMode };
       }
     };
   });
@@ -894,53 +997,105 @@ async function submitTest() {
   clearActiveModule();
   const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAtMs) / 1000));
   const finishBtn = $("btn-finish-q");
-  if (finishBtn) finishBtn.disabled = true;
+  const prevLabel = finishBtn ? finishBtn.textContent : "Bitir ✓";
+  if (finishBtn) {
+    finishBtn.disabled = true;
+    finishBtn.textContent = "Kaydediliyor...";
+  }
+
+  const payload = JSON.stringify({
+    test_id: state.activeTest.id,
+    answers: state.answers,
+    duration_seconds: durationSeconds,
+    psi_input_mode: state.psiInputMode,
+  });
 
   try {
-    const res = await fetch("/api/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_id: state.user.id,
-        test_id: state.activeTest.id,
-        answers: state.answers,
-        duration_seconds: durationSeconds,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || "Sonuç kaydedilirken bir hata oluştu.");
-      return;
+    let lastErrorMsg = "Sunucuya bağlanılamadı. Lütfen tekrar deneyin.";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch("/api/submit", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: payload,
+        });
+        let data = {};
+        try { data = await res.json(); } catch (_) {}
+
+        if (res.ok) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+          state.lastAttemptId = data.attempt_id;
+          state.lastResultData = data;
+          state.reviewFilter = "all";
+          document.querySelectorAll(".review-filters .filter-chip").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+          renderResult(data);
+          showView("view-result");
+          return;
+        }
+        if (res.status === 401) {
+          alert("Oturumunuzun süresi dolmuş. Lütfen tekrar giriş yapın.");
+          logoutUser();
+          return;
+        }
+        lastErrorMsg = data.error || "Sonuç kaydedilirken bir hata oluştu.";
+        if (attempt < 2 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((r) => setTimeout(r, 1400 * (attempt + 1)));
+          continue;
+        }
+        break;
+      } catch (_) {
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 1400 * (attempt + 1)));
+          continue;
+        }
+      }
     }
-    clearInterval(state.timerInterval);
-    state.timerInterval = null;
-    state.lastAttemptId = data.attempt_id;
-    renderResult(data);
-    showView("view-result");
-  } catch (_) {
-    alert("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
+    alert(lastErrorMsg);
   } finally {
     isSubmittingTest = false;
-    if (finishBtn) finishBtn.disabled = false;
+    if (finishBtn) {
+      finishBtn.disabled = false;
+      finishBtn.textContent = prevLabel;
+    }
   }
 }
 
+// ---------------- RESULT, REVIEW & CERTIFICATE ----------------
 function renderResult(data) {
   const r = data.result;
   const rk = data.rankings;
+
+  const warnBox = $("res-validity-warn");
+  if (r.validity_warning) {
+    warnBox.textContent = "⚠️ " + r.validity_warning;
+    warnBox.classList.remove("hidden");
+  } else {
+    warnBox.classList.add("hidden");
+  }
+
   $("res-score-tag").textContent = r.score_label.toUpperCase();
   $("res-test-name").textContent = data.test_name;
   $("res-iq").textContent = r.is_full_iq ? r.primary_score : `${r.primary_score}/100`;
+
+  const ciEl = $("res-ci");
+  if (r.is_full_iq && r.ci_low && r.ci_high) {
+    ciEl.textContent = `Güven Aralığı: ${r.ci_low} – ${r.ci_high} (±${r.ci_margin} puan)`;
+    ciEl.classList.remove("hidden");
+  } else {
+    ciEl.classList.add("hidden");
+  }
+
   $("res-class").textContent = r.classification;
   $("res-class").style.color = r.classification_color;
-  const normNote = r.norm_info ? `<br/><span class="muted">${r.norm_info}</span>` : "";
-  $("res-what-info").innerHTML = `<strong>Ölçüm Hakkında:</strong> ${data.what_it_measures || ""}${normNote}`;
+  const normNote = r.norm_info ? `<br/><span class="muted">${escapeHtml(r.norm_info)}</span>` : "";
+  $("res-what-info").innerHTML = `${data.what_it_measures || ""}${normNote}`;
 
   const idxWrap = $("res-indices");
   if (r.is_full_iq && r.index_scores) {
     idxWrap.classList.remove("hidden");
     idxWrap.innerHTML = Object.entries(r.index_scores).map(([name, val]) => `
-      <div class="index-chip"><span>${name}</span><strong>${val}</strong></div>
+      <div class="index-chip"><span>${escapeHtml(name)}</span><strong>${val}</strong></div>
     `).join("");
     $("res-bell-curve").innerHTML = renderBellCurveSVG(r.primary_score);
   } else {
@@ -953,10 +1108,10 @@ function renderResult(data) {
   $("res-duration").textContent = formatTime(r.duration_seconds);
 
   $("res-world-rank").textContent = `#${rk.world_rank}`;
-  $("res-world-total").textContent = `Toplam ${rk.world_total} katılımcı`;
-  $("res-city-label").textContent = `📍 ${rk.city.toLocaleUpperCase("tr")} GENELİ`;
+  $("res-world-total").textContent = `${rk.world_total} katılımcı`;
+  $("res-city-label").textContent = `📍 ${rk.city.toLocaleUpperCase("tr")}`;
   $("res-city-rank").textContent = `#${rk.city_rank}`;
-  $("res-city-total").textContent = `Toplam ${rk.city_total} katılımcı`;
+  $("res-city-total").textContent = `${rk.city_total} katılımcı`;
 
   const domWrap = $("res-domains");
   domWrap.innerHTML = "";
@@ -964,11 +1119,385 @@ function renderResult(data) {
     const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
     domWrap.innerHTML += `
       <div class="domain-row">
-        <div class="domain-head"><span>${dom}</span><strong>${st.correct}/${st.total} (%${pct})</strong></div>
+        <div class="domain-head"><span>${escapeHtml(dom)}</span><strong>${st.correct}/${st.total} (%${pct})</strong></div>
         <div class="domain-bar-bg"><div class="domain-bar-fill" style="width:${pct}%"></div></div>
       </div>
     `;
   });
+
+  renderReviewList(data.review || []);
+}
+
+function renderOptionPreview(opt, dispLetter) {
+  if (!opt) return `<span class="muted">Boş bırakıldı</span>`;
+  if (opt.cell) {
+    return `<div style="display:flex; align-items:center; gap:8px;"><strong>${dispLetter})</strong>${renderCellSVG(opt.cell, 54)}</div>`;
+  }
+  if (opt.cube) {
+    return `<div style="display:flex; align-items:center; gap:8px;"><strong>${dispLetter})</strong>${renderCubeSVG(opt.cube, 64)}</div>`;
+  }
+  return `<span><strong>${dispLetter})</strong> ${escapeHtml(opt.text)}</span>`;
+}
+
+function renderReviewList(reviewItems) {
+  const wrap = $("res-review-list");
+  const filter = state.reviewFilter;
+  const filtered = reviewItems.filter((it) => {
+    if (filter === "wrong") return !it.is_correct;
+    if (filter === "correct") return it.is_correct;
+    return true;
+  });
+
+  if (!filtered.length) {
+    wrap.innerHTML = `<div class="muted small" style="text-align:center; padding:18px;">Bu filtrede gösterilecek soru yok.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = filtered.map((it) => {
+    const okCls = it.is_correct ? "ok" : "bad";
+    const statusText = it.is_correct ? "✓ Doğru" : (it.type === "mcq" && !it.user_answer ? "— Boş" : "✗ Yanlış");
+
+    if (it.type !== "mcq") {
+      return `
+        <div class="review-item ${okCls}">
+          <div class="review-item-head">
+            <strong>Bölüm ${it.index} · ${escapeHtml(it.domain)}</strong>
+            <span class="review-status ${okCls}">${statusText}</span>
+          </div>
+          <div class="review-exp">${escapeHtml(it.explanation)}</div>
+        </div>
+      `;
+    }
+
+    const dispMap = state.optionDisplayMap[it.id] || {};
+    const userOpt = it.options.find((o) => o.key === it.user_answer) || null;
+    const corrOpt = it.options.find((o) => o.key === it.correct_answer) || null;
+    const userDisp = it.user_answer ? (dispMap[it.user_answer] || it.user_answer) : "";
+    const corrDisp = dispMap[it.correct_answer] || it.correct_answer;
+    const visHtml = renderVisualBlock(it.visual, true);
+
+    return `
+      <div class="review-item ${okCls}">
+        <div class="review-item-head">
+          <strong>Soru ${it.index} · ${escapeHtml(it.domain)}</strong>
+          <span class="review-status ${okCls}">${statusText}</span>
+        </div>
+        <div class="review-prompt">${escapeHtml(it.prompt)}</div>
+        ${visHtml ? `<div class="quiz-visual" style="margin:8px 0;">${visHtml}</div>` : ""}
+        <div class="review-compare">
+          <div class="review-pick ${it.is_correct ? "right" : "wrong"}">
+            <span class="review-pick-lbl">Senin Cevabın</span>
+            ${renderOptionPreview(userOpt, userDisp)}
+          </div>
+          <div class="review-pick right">
+            <span class="review-pick-lbl">Doğru Cevap</span>
+            ${renderOptionPreview(corrOpt, corrDisp)}
+          </div>
+        </div>
+        ${it.explanation ? `<div class="review-exp"><strong>Çözüm:</strong> ${escapeHtml(it.explanation)}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+// ---------------- DOWNLOADABLE RESULT CERTIFICATE (PNG + PRINT PDF) ----------------
+function downloadCertificatePNG() {
+  const d = state.lastResultData;
+  if (!d) return;
+  const r = d.result;
+  const u = d.user;
+  const rk = d.rankings;
+
+  const W = 1200, H = 1600;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // Background
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, "#0b1120");
+  bgGrad.addColorStop(1, "#111b33");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle decorative border
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(36, 36, W - 72, H - 72);
+  ctx.strokeStyle = "rgba(168, 85, 247, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(50, 50, W - 100, H - 100);
+
+  // Header brand
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 46px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText("Ψ  PsyMetrics", 90, 130);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 20px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText("PSİKOMETRİK DEĞERLENDİRME SONUÇ BELGESİ", 90, 166);
+
+  const dateStr = new Date(d.completed_at || Date.now()).toLocaleDateString("tr-TR", {
+    day: "2-digit", month: "long", year: "numeric"
+  });
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "600 20px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(`Belge No: ${d.certificate_id || "PM-0000"}`, W - 90, 126);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "18px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(`Tarih: ${dateStr}`, W - 90, 160);
+  ctx.textAlign = "left";
+
+  // Divider
+  ctx.strokeStyle = "rgba(148,163,184,0.25)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(90, 195); ctx.lineTo(W - 90, 195); ctx.stroke();
+
+  // Participant info box
+  ctx.fillStyle = "rgba(24, 34, 53, 0.9)";
+  ctx.fillRect(90, 225, W - 180, 120);
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+  ctx.strokeRect(90, 225, W - 180, 120);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 17px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText("KATILIMCI", 122, 264);
+  ctx.fillText("ŞEHİR / YAŞ GRUBU", 560, 264);
+  ctx.fillText("UYGULANAN TEST", 122, 326);
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 28px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(u.username, 122, 298, 410);
+  ctx.font = "600 24px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(`${u.city}  ·  ${u.age_group} Yaş`, 560, 298);
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "600 21px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(d.test_name, 310, 326, 780);
+
+  // Main Score Card
+  ctx.fillStyle = "rgba(15, 23, 42, 0.95)";
+  ctx.fillRect(90, 375, W - 180, 320);
+  ctx.strokeStyle = "rgba(168, 85, 247, 0.5)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(90, 375, W - 180, 320);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "700 20px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(r.score_label.toUpperCase(), W / 2, 425);
+
+  const scoreText = r.is_full_iq ? String(r.primary_score) : `${r.primary_score} / 100`;
+  const scGrad = ctx.createLinearGradient(W / 2 - 140, 0, W / 2 + 140, 0);
+  scGrad.addColorStop(0, "#38bdf8");
+  scGrad.addColorStop(1, "#a855f7");
+  ctx.fillStyle = scGrad;
+  ctx.font = "800 124px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(scoreText, W / 2, 558);
+
+  ctx.fillStyle = r.classification_color || "#10b981";
+  ctx.font = "bold 32px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(r.classification, W / 2, 612);
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "600 22px 'Segoe UI', Arial, sans-serif";
+  const subLine = (r.is_full_iq && r.ci_low && r.ci_high)
+    ? `Güven Aralığı: ${r.ci_low} – ${r.ci_high}   ·   Yüzdelik Dilim: %${r.percentile}   ·   Nadirlik: ${r.rarity}`
+    : `Yüzdelik Dilim: %${r.percentile}   ·   Doğru: ${r.raw_score}/${r.total_questions}   ·   Süre: ${formatTime(r.duration_seconds)}`;
+  ctx.fillText(subLine, W / 2, 658);
+  ctx.textAlign = "left";
+
+  // Draw Bell Curve (if full IQ) or Domain Bars
+  let nextY = 735;
+  if (r.is_full_iq) {
+    // Bell Curve Box
+    ctx.fillStyle = "rgba(24, 34, 53, 0.7)";
+    ctx.fillRect(90, nextY, W - 180, 210);
+    const bx = 140, bw = W - 280, by = nextY + 165, bh = 120;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    for (let v = 55; v <= 145; v += 1) {
+      const px = bx + ((v - 55) / 90) * bw;
+      const z = (v - 100) / 15;
+      const py = by - Math.exp(-0.5 * z * z) * bh;
+      ctx.lineTo(px, py);
+    }
+    ctx.lineTo(bx + bw, by);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+    ctx.fill();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // User pin
+    const clamped = Math.max(55, Math.min(145, r.primary_score));
+    const ux = bx + ((clamped - 55) / 90) * bw;
+    const uz = (clamped - 100) / 15;
+    const uy = by - Math.exp(-0.5 * uz * uz) * bh;
+    ctx.strokeStyle = "#a855f7";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(ux, uy); ctx.lineTo(ux, by); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#a855f7";
+    ctx.beginPath(); ctx.arc(ux, uy, 8, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 18px 'Segoe UI', Arial, sans-serif";
+    ctx.textAlign = "center";
+    [70, 85, 100, 115, 130, 145].forEach((t) => {
+      ctx.fillText(String(t), bx + ((t - 55) / 90) * bw, by + 26);
+    });
+    ctx.textAlign = "left";
+    nextY += 240;
+
+    // 4 Sub-Index Bars
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 24px 'Segoe UI', Arial, sans-serif";
+    ctx.fillText("4 Alt-İndeks Dağılımı (Ortalama = 100)", 90, nextY);
+    nextY += 22;
+
+    Object.entries(r.index_scores || {}).forEach(([name, val]) => {
+      ctx.fillStyle = "rgba(24, 34, 53, 0.85)";
+      ctx.fillRect(90, nextY, W - 180, 56);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 20px 'Segoe UI', Arial, sans-serif";
+      ctx.fillText(name, 114, nextY + 35);
+      // Bar
+      const barX = 480, barW = 470, barH = 16, barY = nextY + 20;
+      ctx.fillStyle = "rgba(148,163,184,0.18)";
+      ctx.fillRect(barX, barY, barW, barH);
+      const ratio = Math.max(0.05, Math.min(1, (val - 55) / 90));
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(barX, barY, barW * ratio, barH);
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 24px 'Segoe UI', Arial, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(String(val), W - 114, nextY + 36);
+      ctx.textAlign = "left";
+      nextY += 68;
+    });
+  } else {
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 24px 'Segoe UI', Arial, sans-serif";
+    ctx.fillText("Alan Bazlı Performans", 90, nextY);
+    nextY += 24;
+    Object.entries(r.domain_breakdown || {}).forEach(([dom, st]) => {
+      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+      ctx.fillStyle = "rgba(24, 34, 53, 0.85)";
+      ctx.fillRect(90, nextY, W - 180, 60);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 20px 'Segoe UI', Arial, sans-serif";
+      ctx.fillText(dom, 114, nextY + 37);
+      const barX = 480, barW = 450, barH = 16, barY = nextY + 22;
+      ctx.fillStyle = "rgba(148,163,184,0.18)";
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(barX, barY, barW * (pct / 100), barH);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 21px 'Segoe UI', Arial, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`${st.correct}/${st.total} (%${pct})`, W - 114, nextY + 37);
+      ctx.textAlign = "left";
+      nextY += 74;
+    });
+  }
+
+  // Rankings & Stats Footer Row
+  const statY = Math.max(nextY + 24, 1300);
+  const cards = [
+    { lbl: "DÜNYA SIRASI", val: `#${rk.world_rank} / ${rk.world_total}` },
+    { lbl: `${rk.city.toLocaleUpperCase("tr")} SIRASI`, val: `#${rk.city_rank} / ${rk.city_total}` },
+    { lbl: "DOĞRU / SÜRE", val: `${r.raw_score}/${r.total_questions} · ${formatTime(r.duration_seconds)}` },
+  ];
+  const cw = (W - 180 - 32) / 3;
+  cards.forEach((c, i) => {
+    const cx = 90 + i * (cw + 16);
+    ctx.fillStyle = "rgba(24, 34, 53, 0.9)";
+    ctx.fillRect(cx, statY, cw, 110);
+    ctx.strokeStyle = "rgba(148,163,184,0.22)";
+    ctx.strokeRect(cx, statY, cw, 110);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 16px 'Segoe UI', Arial, sans-serif";
+    ctx.fillText(c.lbl, cx + cw / 2, statY + 38);
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 28px 'Segoe UI', Arial, sans-serif";
+    ctx.fillText(c.val, cx + cw / 2, statY + 82);
+  });
+  ctx.textAlign = "left";
+
+  // Disclaimer
+  ctx.fillStyle = "#64748b";
+  ctx.font = "16px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(
+    "Not: Bu belge çevrimiçi 3PL-IRT psikometrik değerlendirme sonucudur; klinik veya tıbbi tanı yerine geçmez.",
+    90,
+    H - 72
+  );
+
+  // Trigger download
+  const safeUser = (u.username || "katilimci").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const link = document.createElement("a");
+  link.download = `PsyMetrics_Sonuc_Belgesi_${safeUser}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}
+
+function printCertificatePDF() {
+  const d = state.lastResultData;
+  if (!d) return;
+  const r = d.result;
+  const u = d.user;
+  const rk = d.rankings;
+  const dateStr = new Date(d.completed_at || Date.now()).toLocaleDateString("tr-TR", {
+    day: "2-digit", month: "long", year: "numeric"
+  });
+  const indicesHtml = r.is_full_iq && r.index_scores
+    ? Object.entries(r.index_scores).map(([k, v]) => `<div class="pcert-cell"><strong>${escapeHtml(k)}:</strong> ${v}</div>`).join("")
+    : Object.entries(r.domain_breakdown).map(([k, st]) => `<div class="pcert-cell"><strong>${escapeHtml(k)}:</strong> ${st.correct}/${st.total}</div>`).join("");
+
+  $("print-certificate").innerHTML = `
+    <div class="pcert-frame">
+      <div class="pcert-head">
+        <div>
+          <div class="pcert-title">Ψ PsyMetrics — Sonuç Belgesi</div>
+          <div class="pcert-sub">${escapeHtml(d.test_name)}</div>
+        </div>
+        <div style="text-align:right; font-size:12px;">
+          <div><strong>Belge No:</strong> ${escapeHtml(d.certificate_id || "")}</div>
+          <div><strong>Tarih:</strong> ${escapeHtml(dateStr)}</div>
+        </div>
+      </div>
+
+      <div class="pcert-grid">
+        <div class="pcert-cell"><strong>Katılımcı:</strong> ${escapeHtml(u.username)}</div>
+        <div class="pcert-cell"><strong>Şehir / Yaş Grubu:</strong> ${escapeHtml(u.city)} · ${escapeHtml(u.age_group)}</div>
+        <div class="pcert-cell"><strong>Dünya Sıralaması:</strong> #${rk.world_rank} / ${rk.world_total}</div>
+        <div class="pcert-cell"><strong>${escapeHtml(rk.city)} Sıralaması:</strong> #${rk.city_rank} / ${rk.city_total}</div>
+      </div>
+
+      <div class="pcert-score-box">
+        <div style="font-size:13px; color:#475569; font-weight:700;">${escapeHtml(r.score_label.toUpperCase())}</div>
+        <div class="pcert-score">${r.is_full_iq ? r.primary_score : `${r.primary_score}/100`}</div>
+        <div style="font-size:18px; font-weight:700; margin-top:6px;">${escapeHtml(r.classification)}</div>
+        <div style="font-size:13px; color:#475569; margin-top:6px;">
+          ${r.is_full_iq && r.ci_low ? `Güven Aralığı: ${r.ci_low} – ${r.ci_high} · ` : ""}
+          Yüzdelik Dilim: %${r.percentile} · Doğru: ${r.raw_score}/${r.total_questions} · Süre: ${formatTime(r.duration_seconds)}
+        </div>
+      </div>
+
+      <div style="font-weight:700; margin-top:16px; margin-bottom:6px;">Alt Alan / İndeks Detayları</div>
+      <div class="pcert-grid">${indicesHtml}</div>
+
+      <div class="pcert-foot">
+        Bu belge PsyMetrics çevrimiçi psikometrik değerlendirme platformu tarafından otomatik oluşturulmuştur. Klinik veya tıbbi tanı yerine geçmez.
+      </div>
+    </div>
+  `;
+  window.print();
 }
 
 // ---------------- LEADERBOARD ----------------
@@ -990,9 +1519,7 @@ async function loadLeaderboard() {
   let city = scope === "city" ? (citySel.value || (state.user && state.user.city) || CITIES[0]) : "";
 
   const colEl = $("board-score-col");
-  if (colEl) {
-    colEl.textContent = testId === "fsiq-4" ? "CCI (SD=15)" : (testId === "all" ? "Yüzdelik · Skor" : "Skor (0–100)");
-  }
+  if (colEl) colEl.textContent = testId === "fsiq-4" ? "IQ" : (testId === "all" ? "Yüzdelik · Skor" : "Skor");
 
   let data;
   try {
@@ -1004,7 +1531,6 @@ async function loadLeaderboard() {
     return;
   }
 
-  // Case-insensitive Turkish deduplication of cities
   const prevCity = city || citySel.value || (state.user ? state.user.city : "");
   const cityMap = new Map();
   [...CITIES, ...(state.user && state.user.city ? [state.user.city] : []), ...(data.cities || [])].forEach((c) => {
@@ -1012,7 +1538,6 @@ async function loadLeaderboard() {
     if (k && !cityMap.has(k)) cityMap.set(k, String(c).trim());
   });
   const mergedCities = Array.from(cityMap.values());
-
   citySel.innerHTML = "";
   mergedCities.forEach((c) => {
     const opt = document.createElement("option");
@@ -1021,17 +1546,14 @@ async function loadLeaderboard() {
     citySel.appendChild(opt);
   });
   const matchKey = prevCity ? prevCity.trim().toLocaleLowerCase("tr") : "";
-  if (matchKey && cityMap.has(matchKey)) {
-    citySel.value = cityMap.get(matchKey);
-  } else if (mergedCities.length) {
-    citySel.value = mergedCities[0];
-  }
+  if (matchKey && cityMap.has(matchKey)) citySel.value = cityMap.get(matchKey);
+  else if (mergedCities.length) citySel.value = mergedCities[0];
 
-  $("board-total-count").textContent = `Toplam ${data.total_participants} katılımcı`;
+  $("board-total-count").textContent = `${data.total_participants} katılımcı`;
 
   const tbody = $("board-tbody");
   if (!data.entries.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center; padding:28px;">Bu filtrede henüz tamamlanmış test sonucu yok. İlk katılımcı siz olun!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center; padding:24px;">Henüz tamamlanmış sonuç yok.</td></tr>`;
     return;
   }
 
@@ -1046,7 +1568,7 @@ async function loadLeaderboard() {
         <td><strong>${escapeHtml(row.username)}</strong>${isMe ? ' <span class="pill-tag">SİZ</span>' : ""}</td>
         <td>${escapeHtml(row.city)}</td>
         <td class="muted">${escapeHtml(displayTest)}</td>
-        <td><strong style="color:var(--primary); font-size:15px;">${displayScore}</strong></td>
+        <td><strong style="color:var(--primary);">${displayScore}</strong></td>
         <td>${escapeHtml(row.classification)}</td>
         <td>${row.raw_score}/${row.total_questions}</td>
         <td class="muted">${formatTime(row.duration_seconds)}</td>
@@ -1055,11 +1577,8 @@ async function loadLeaderboard() {
   }).join("");
 }
 
-document.addEventListener("DOMContentLoaded", init);
-
-// ---------------- EXAM SCORE TO ESTIMATED IQ PANEL ----------------
+// ---------------- COMPOSITE IQ PANEL ----------------
 function invNormalCDF(p) {
-  // Acklam's rational approximation for standard normal inverse CDF
   const pp = Math.max(1e-5, Math.min(1 - 1e-5, p));
   const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
   const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
@@ -1082,20 +1601,17 @@ function invNormalCDF(p) {
 function calculateExamIQ() {
   const errBox = $("exam-error");
   errBox.classList.add("hidden");
-
-  // Our own 4 platform tests: g-loading weights & exact percentile -> SD=15 mapping
   const defs = [
-    { id: "exam-cci",  name: "CCI-4 (4 İndeks)",    min: 60, max: 145, r: 0.88, toIQ: (v) => v },
-    { id: "exam-gf24", name: "Venox Gf-24",         min: 0,  max: 100, r: 0.80, toIQ: (v) => 100 + 0.80 * 15 * invNormalCDF(Math.min(0.995, Math.max(0.005, v / 100))) },
-    { id: "exam-icar", name: "ICAR-16",             min: 0,  max: 100, r: 0.78, toIQ: (v) => 100 + 0.78 * 15 * invNormalCDF(Math.min(0.995, Math.max(0.005, v / 100))) },
-    { id: "exam-mars", name: "MaRs-IB (UCL)",       min: 0,  max: 100, r: 0.75, toIQ: (v) => 100 + 0.75 * 15 * invNormalCDF(Math.min(0.995, Math.max(0.005, v / 100))) },
+    { id: "exam-cci",  name: "CCI-4 (4 Alan)", min: 60, max: 145, r: 0.88, toIQ: (v) => v },
+    { id: "exam-gf24", name: "Venox Gf-24",    min: 0,  max: 100, r: 0.80, toIQ: (v) => 100 + 0.80 * 15 * invNormalCDF(Math.min(0.995, Math.max(0.005, v / 100))) },
+    { id: "exam-icar", name: "ICAR-16",        min: 0,  max: 100, r: 0.78, toIQ: (v) => 100 + 0.78 * 15 * invNormalCDF(Math.min(0.995, Math.max(0.005, v / 100))) },
+    { id: "exam-mars", name: "MaRs-IB",        min: 0,  max: 100, r: 0.75, toIQ: (v) => 100 + 0.75 * 15 * invNormalCDF(Math.min(0.995, Math.max(0.005, v / 100))) },
   ];
-
   const items = [];
   for (const d of defs) {
     const el = $(d.id);
     if (el.validity && el.validity.badInput) {
-      errBox.textContent = `${d.name} için geçerli bir sayı girin (${d.min} – ${d.max}).`;
+      errBox.textContent = `${d.name} için geçerli sayı girin (${d.min}–${d.max}).`;
       errBox.classList.remove("hidden");
       return;
     }
@@ -1103,7 +1619,7 @@ function calculateExamIQ() {
     if (!raw) continue;
     const val = parseFloat(raw);
     if (Number.isNaN(val) || val < d.min || val > d.max) {
-      errBox.textContent = `${d.name} için geçerli aralık: ${d.min} – ${d.max}.`;
+      errBox.textContent = `${d.name} aralığı: ${d.min}–${d.max}.`;
       errBox.classList.remove("hidden");
       return;
     }
@@ -1111,45 +1627,49 @@ function calculateExamIQ() {
     const sem = Math.round(15 * Math.sqrt(1 - d.r * d.r));
     items.push({ name: d.name, val, r: d.r, estIQ, sem });
   }
-
   if (!items.length) {
-    errBox.textContent = "Lütfen çözdüğünüz testlerden en az birinin puanını girin.";
+    errBox.textContent = "En az bir test puanı girin.";
     errBox.classList.remove("hidden");
     return;
   }
-
-  // r^2-weighted composite estimate; anchor on strongest test's r^2 so adding tests strictly reduces SEM
   let wSum = 0, iqSum = 0, r2Sum = 0;
-  items.forEach((it) => {
-    const w = it.r * it.r;
-    wSum += w;
-    iqSum += w * it.estIQ;
-    r2Sum += w;
-  });
+  items.forEach((it) => { const w = it.r * it.r; wSum += w; iqSum += w * it.estIQ; r2Sum += w; });
   const finalIQ = Math.max(60, Math.min(148, Math.round(iqSum / wSum)));
   const maxR2 = Math.max(...items.map((it) => it.r * it.r));
-  const extraR2 = r2Sum - maxR2;
-  const avgR = Math.sqrt(Math.min(0.92, maxR2 + 0.07 * extraR2));
+  const avgR = Math.sqrt(Math.min(0.92, maxR2 + 0.07 * (r2Sum - maxR2)));
   const combinedSem = Math.max(3, Math.round(15 * Math.sqrt(1 - avgR * avgR)));
-  const low = Math.max(60, finalIQ - combinedSem);
-  const high = Math.min(150, finalIQ + combinedSem);
-
   $("exam-res-empty").classList.add("hidden");
   $("exam-res-body").classList.remove("hidden");
   $("exam-res-iq").textContent = finalIQ;
-  $("exam-res-range").textContent = `Tahmini Aralık: ${low} – ${high} (±${combinedSem} puan)`;
+  $("exam-res-range").textContent = `Tahmini Aralık: ${finalIQ - combinedSem} – ${finalIQ + combinedSem} (±${combinedSem} puan)`;
   $("exam-res-bell").innerHTML = renderBellCurveSVG(finalIQ);
   $("exam-res-details").innerHTML = items.map((it) => `
     <div class="index-chip">
-      <span><strong>${it.name}</strong> (Skor: ${it.val} · <em>g-yükü r=${it.r}</em>)</span>
+      <span><strong>${escapeHtml(it.name)}</strong> (${it.val})</span>
       <strong>~${it.estIQ} <span class="muted small">(±${it.sem})</span></strong>
     </div>
   `).join("");
 }
 
-// Keep Render Free server awake while user is actively taking a test (every 2 min)
+document.addEventListener("DOMContentLoaded", init);
+
+// Live online user count (pure RAM on server, zero DB usage) every 30s while tab is visible
+setInterval(() => {
+  refreshOnlineCount();
+}, 30000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshOnlineCount();
+});
+
+// Keep both Render server and Neon DB awake while user is actively taking a test (every 2 min)
 setInterval(() => {
   if (state.timerInterval) {
-    fetch("/api/tests").catch(() => {});
+    fetch(`/api/ping?cid=${encodeURIComponent(CLIENT_ID)}`, { headers: { "X-Client-Id": CLIENT_ID } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const el = $("online-count");
+        if (d && el && typeof d.online === "number") el.textContent = String(d.online);
+      })
+      .catch(() => {});
   }
 }, 120000);

@@ -143,7 +143,7 @@ TESTS = {
                     {"key": "D", "cell": {"grid3": [1,1,1, 0,1,0, 0,0,1], "color": "#10b981"}},
                 ],
                 "answer": "D",
-                "explanation": "İlk üç şekil 180° döndürüldüğünde kendisiyle tamamen aynı (merkeze göre simetrik) kalır ve 5 kare içerir. D seçeneği ise simetrik değildir."
+                "explanation": "Üç şekil 180° döndürüldüğünde kendisiyle tamamen aynı (merkeze göre simetrik) kalır. Doğru seçenek olan tek şekil ise merkeze göre simetrik değildir."
             },
             {
                 "id": "fsiq_pri6", "index_code": "PRI", "type": "mcq",
@@ -319,7 +319,7 @@ TESTS = {
                     {"key": "D", "text": "Uyarı ışığı yanmıyorken motor aşırı ısınmış olabilir."},
                 ],
                 "answer": "B",
-                "explanation": "Motor aşırı ısınsaydı ışık mutlaka yanacaktı. Işık yanmadığına göre motor aşırı ısınmamıştır. (Işık başka bir arızadan da yanabileceği için A ve C kesin değildir.)"
+                "explanation": "Motor aşırı ısınsaydı ışık mutlaka yanacaktı. Işık yanmadığına göre motor kesinlikle aşırı ısınmamıştır. (Işık başka bir arızadan da yanabileceği için diğer ifadeler kesin değildir.)"
             },
             {
                 "id": "fsiq_vci7", "index_code": "VCI", "type": "mcq",
@@ -681,7 +681,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "square", "left": "circle", "right": "triangle"}},
                 ],
                 "answer": "B",
-                "explanation": "Üst → sağ → sol sırası saat yönünde 'Daire → Üçgen → Kare' şeklindedir. Aynı döngüyü koruyan seçenek 'Üst: Kare, Sağ: Daire, Sol: Üçgen' (B) olur."
+                "explanation": "Üst → sağ → sol sırası saat yönünde 'Daire → Üçgen → Kare' şeklindedir. Aynı döngüyü bozmadan koruyan tek küp 'Üst: Kare, Sağ: Daire, Sol: Üçgen' olandır."
             },
             {
                 "id": "ai_s2", "domain": "3D Uzamsal", "difficulty_label": "Kolay-Orta",
@@ -695,7 +695,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "ring", "left": "hex", "right": "triangle"}},
                 ],
                 "answer": "C",
-                "explanation": "Saat yönünde (üst → sağ → sol) sıralama 'Halka → Altıgen → Üçgen'dir. C seçeneğinde 'Altıgen → Üçgen → Halka' aynı sırayı korur."
+                "explanation": "Saat yönünde (üst → sağ → sol) sıralama 'Halka → Altıgen → Üçgen'dir. Doğru küpte 'Üst: Altıgen, Sağ: Üçgen, Sol: Halka' aynı sırayı korur."
             },
             {
                 "id": "ai_s3", "domain": "3D Uzamsal", "difficulty_label": "Orta",
@@ -709,7 +709,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "dot3", "left": "ring", "right": "hex"}},
                 ],
                 "answer": "D",
-                "explanation": "Saat yönü döngüsü 'Altıgen → Halka → 3 Nokta'dır. D seçeneği '3 Nokta → Altıgen → Halka' ile aynı köşe düzenini verir."
+                "explanation": "Saat yönü döngüsü 'Altıgen → Halka → 3 Nokta'dır. Doğru küp 'Üst: 3 Nokta, Sağ: Altıgen, Sol: Halka' ile aynı köşe düzenini verir."
             },
             {
                 "id": "ai_s4", "domain": "3D Uzamsal", "difficulty_label": "Zor",
@@ -723,7 +723,7 @@ TESTS = {
                     {"key": "D", "text": "Üstte 3, solda 1, sağda 2"},
                 ],
                 "answer": "A",
-                "explanation": "1-2-3 köşesi (üst=1, sol=2, sağ=3) sabit bir yönelime sahiptir. Zar çevrilerek 4 üste ve 2 sola getirildiğinde sağ yüz 1 olmalıdır, 6 değil; bu yüzden A görünemez."
+                "explanation": "1-2-3 köşesi (üst=1, sol=2, sağ=3) sabit bir yönelime sahiptir. Zar çevrilerek 4 üste ve 2 sola getirildiğinde sağ yüz 1 olmalıdır, 6 olamaz; bu yüzden 'Üstte 4, solda 2, sağda 6' asla görünemez."
             },
             {
                 "id": "ai_s5", "domain": "3D Uzamsal", "difficulty_label": "Zor",
@@ -1102,7 +1102,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "triangle", "left": "square", "right": "circle"}},
                 ],
                 "answer": "B",
-                "explanation": "Saat yönünde (üst → sağ → sol) sıralama 'Üçgen → Kare → Daire'dir. B seçeneğindeki 'Kare → Daire → Üçgen' aynı sıralamayı korur."
+                "explanation": "Saat yönünde (üst → sağ → sol) sıralama 'Üçgen → Kare → Daire'dir. Doğru küpteki 'Üst: Kare, Sağ: Daire, Sol: Üçgen' aynı sıralamayı korur."
             },
             {
                 "id": "icar_r2", "domain": "3D Küp Döndürme", "difficulty_label": "Orta",
@@ -1116,7 +1116,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "cross", "left": "star", "right": "hex"}},
                 ],
                 "answer": "C",
-                "explanation": "Saat yönü sıralaması 'Artı → Yıldız → Altıgen'dir. C seçeneği 'Altıgen → Artı → Yıldız' ile aynı küpü verir."
+                "explanation": "Saat yönü sıralaması 'Artı → Yıldız → Altıgen'dir. Doğru küp 'Üst: Altıgen, Sağ: Artı, Sol: Yıldız' ile aynı yönelimi verir."
             },
             {
                 "id": "icar_r3", "domain": "3D Küp Döndürme", "difficulty_label": "Zor",
@@ -1130,7 +1130,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "dot3", "left": "ring", "right": "diamond"}},
                 ],
                 "answer": "D",
-                "explanation": "Saat yönü sıralaması 'Halka → 3 Nokta → Baklava'dır. D seçeneği '3 Nokta → Baklava → Halka' ile aynı köşe yönelimine sahiptir."
+                "explanation": "Saat yönü sıralaması 'Halka → 3 Nokta → Baklava'dır. Doğru küp 'Üst: 3 Nokta, Sağ: Baklava, Sol: Halka' ile aynı köşe yönelimine sahiptir."
             },
             {
                 "id": "icar_r4", "domain": "3D Küp Döndürme", "difficulty_label": "Çok Zor",
@@ -1144,7 +1144,7 @@ TESTS = {
                     {"key": "D", "cube": {"top": "square", "left": "hex", "right": "star"}},
                 ],
                 "answer": "A",
-                "explanation": "Saat yönü sıralaması 'Kare → Altıgen → Yıldız'dır. A seçeneğinde 'Yıldız → Kare → Altıgen' aynı sırayı korur."
+                "explanation": "Saat yönü sıralaması 'Kare → Altıgen → Yıldız'dır. Doğru küpte 'Üst: Yıldız, Sağ: Kare, Sol: Altıgen' aynı sırayı korur."
             },
         ]
     },
@@ -1438,7 +1438,7 @@ TESTS = {
                     {"key": "D", "cell": {"segments": ["left", "right", "diag1", "diag2"], "color": "#10b981"}},
                 ],
                 "answer": "C",
-                "explanation": "Son satırda üst ve alt kenarlar iki kutuda da ortak olduğu için silinir; geriye iki köşegen ile artı işareti kalır. Eksik renk de yeşil olduğu için cevap C'dir."
+                "explanation": "Son satırda üst ve alt kenarlar iki kutuda da ortak olduğu için silinir; geriye iki köşegen ile artı işareti kalır. Satırdaki eksik renk de yeşil olduğundan yeşil iki köşegen + artı şekli doğrudur."
             },
         ]
     }
