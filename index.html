@@ -19,9 +19,6 @@
       </div>
     </div>
     <div class="topbar-actions">
-      <div id="online-pill" class="online-pill" title="Şu an sitede aktif olan kişi sayısı">
-        <span class="online-dot"></span><span id="online-count">1</span><span class="hide-xs"> aktif</span>
-      </div>
       <div id="user-pill" class="user-pill hidden"></div>
       <button id="btn-nav-exam-calc" class="btn btn-outline btn-compact" title="Bileşik IQ Hesapla">🧮 <span class="hide-xs">Bileşik IQ</span></button>
       <button id="btn-nav-leaderboard" class="btn btn-outline btn-compact" title="Liderlik Tablosu">🏆 <span class="hide-xs">Sıralama</span></button>
@@ -88,8 +85,13 @@
     <section id="view-tests" class="view hidden">
       <div class="section-header">
         <div>
-          <h2>Bir Test Seçin</h2>
-          <p class="muted small">Genel IQ ölçümü için 4 alanlı ana testi, tek alanda pratik için özel testleri seçebilirsiniz.</p>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <h2>Bir Test Seçin</h2>
+            <div id="online-pill" class="online-pill" title="Şu an sitede aktif olan kişi sayısı">
+              <span class="online-dot"></span><span id="online-count">1</span> kişi aktif
+            </div>
+          </div>
+          <p class="muted small" style="margin-top:4px;">Genel IQ ölçümü için 4 alanlı ana testi, tek alanda pratik için özel testleri seçebilirsiniz.</p>
         </div>
       </div>
       <div id="tests-grid" class="tests-grid"></div>
