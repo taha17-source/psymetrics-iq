@@ -1,6 +1,10 @@
 import json
 import os
+import threading
+import time
 import urllib.parse
+from collections import defaultdict
+from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import database
@@ -9,11 +13,54 @@ import tests_data
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
+MAX_BODY_BYTES = 64 * 1024  # 64 KB cap against memory abuse
+
+# In-memory sliding-window rate limiter per IP + bucket
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[tuple[str, str], list[float]] = defaultdict(list)
+
+
+def _check_rate_limit(ip: str, bucket: str, limit: int, window_sec: int) -> bool:
+    now = time.monotonic()
+    cutoff = now - window_sec
+    key = (ip, bucket)
+    with _RATE_LOCK:
+        hits = [t for t in _RATE_BUCKETS[key] if t > cutoff]
+        if len(hits) >= limit:
+            _RATE_BUCKETS[key] = hits
+            return False
+        hits.append(now)
+        _RATE_BUCKETS[key] = hits
+        if len(_RATE_BUCKETS) > 5000:
+            _RATE_BUCKETS.clear()
+        return True
 
 
 class IQRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
+
+    def _client_ip(self) -> str:
+        xff = self.headers.get("X-Forwarded-For", "").strip()
+        if xff:
+            return xff.split(",")[0].strip()
+        return self.client_address[0] if self.client_address else "unknown"
+
+    def _bearer_token(self) -> str:
+        auth = self.headers.get("Authorization", "").strip()
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        return ""
+
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none';",
+        )
+        super().end_headers()
 
     def _send_json(self, status_code: int, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -25,9 +72,14 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json_body(self):
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("Geçersiz Content-Length")
         if length <= 0:
             return {}
+        if length > MAX_BODY_BYTES:
+            raise OverflowError("İstek boyutu çok büyük.")
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
@@ -37,6 +89,8 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
 
         if path == "/api/check-username":
+            if not _check_rate_limit(self._client_ip(), "check_user", 40, 60):
+                return self._send_json(429, {"error": "Çok fazla istek. Lütfen biraz bekleyin."})
             username = (qs.get("username", [""])[0]).strip()
             if len(username) < 2:
                 return self._send_json(200, {"available": False, "reason": "En az 2 karakter olmalıdır."})
@@ -44,14 +98,10 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return self._send_json(200, {"available": avail})
 
         if path == "/api/me":
-            raw_id = qs.get("user_id", [""])[0]
-            try:
-                uid = int(raw_id)
-            except (TypeError, ValueError):
-                return self._send_json(400, {"error": "Geçersiz kullanıcı kimliği."})
-            user = database.get_user(uid)
+            token = self._bearer_token()
+            user = database.get_user_by_token(token)
             if not user:
-                return self._send_json(404, {"error": "Hesap bulunamadı."})
+                return self._send_json(401, {"error": "Oturum süresi doldu. Lütfen tekrar giriş yapın."})
             return self._send_json(200, {"user": user})
 
         if path == "/api/tests":
@@ -82,12 +132,17 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        ip = self._client_ip()
 
         if path == "/api/register":
+            if not _check_rate_limit(ip, "register", 8, 600):
+                return self._send_json(429, {"error": "Çok fazla kayıt denemesi. Lütfen birkaç dakika sonra tekrar deneyin."})
             try:
                 body = self._read_json_body()
+            except OverflowError:
+                return self._send_json(413, {"error": "İstek boyutu sınırı aşıldı."})
             except Exception:
-                return self._send_json(400, {"error": "Geçersiz JSON verisi."})
+                return self._send_json(400, {"error": "Geçersiz veri formatı."})
             if not isinstance(body, dict):
                 return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
 
@@ -102,9 +157,9 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
 
             if len(username) < 2 or len(username) > 28:
                 return self._send_json(400, {"error": "Kullanıcı adı 2–28 karakter arasında olmalıdır."})
-            if len(password) < 4:
-                return self._send_json(400, {"error": "Şifre/PIN en az 4 karakter olmalıdır."})
-            if len(city) < 2:
+            if len(password) < 4 or len(password) > 64:
+                return self._send_json(400, {"error": "Şifre/PIN 4–64 karakter arasında olmalıdır."})
+            if len(city) < 2 or len(city) > 40:
                 return self._send_json(400, {"error": "Lütfen geçerli bir şehir seçin veya yazın."})
             if age < 10 or age > 100:
                 return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (10–100)."})
@@ -112,13 +167,18 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             user = database.register_user(username, city, age, password, country)
             if not user:
                 return self._send_json(409, {"error": "Bu kullanıcı adı zaten alınmış. Kendi hesabınızsa 'Giriş Yap' sekmesinden girin."})
-            return self._send_json(201, {"user": user})
+            token = database.create_session(user["id"])
+            return self._send_json(201, {"user": user, "token": token})
 
         if path == "/api/login":
+            if not _check_rate_limit(ip, "login", 12, 300):
+                return self._send_json(429, {"error": "Çok fazla hatalı giriş denemesi. Lütfen 5 dakika sonra tekrar deneyin."})
             try:
                 body = self._read_json_body()
+            except OverflowError:
+                return self._send_json(413, {"error": "İstek boyutu sınırı aşıldı."})
             except Exception:
-                return self._send_json(400, {"error": "Geçersiz JSON verisi."})
+                return self._send_json(400, {"error": "Geçersiz veri formatı."})
             if not isinstance(body, dict):
                 return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
 
@@ -128,37 +188,53 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                 return self._send_json(400, {"error": "Kullanıcı adı ve şifrenizi girin."})
 
             res = database.login_user(username, password)
-            if res is None:
-                return self._send_json(404, {"error": "Bu kullanıcı adı bulunamadı. Önce 'Kayıt Ol' sekmesinden hesap açın."})
-            if res is False:
-                return self._send_json(401, {"error": "Şifre/PIN hatalı."})
-            return self._send_json(200, {"user": res})
+            # Generic message prevents attackers from enumerating valid usernames
+            if not res:
+                return self._send_json(401, {"error": "Kullanıcı adı veya şifre hatalı."})
+            token = database.create_session(res["id"])
+            return self._send_json(200, {"user": res, "token": token})
+
+        if path == "/api/logout":
+            try:
+                self._read_json_body()
+            except Exception:
+                pass
+            token = self._bearer_token()
+            if token:
+                database.revoke_session(token)
+            return self._send_json(200, {"ok": True})
 
         if path == "/api/submit":
+            if not _check_rate_limit(ip, "submit", 20, 600):
+                return self._send_json(429, {"error": "Çok sık test gönderimi. Lütfen biraz bekleyin."})
+            token = self._bearer_token()
+            user = database.get_user_by_token(token)
+            if not user:
+                return self._send_json(401, {"error": "Oturum doğrulanamadı. Lütfen tekrar giriş yapın."})
+
             try:
                 body = self._read_json_body()
+            except OverflowError:
+                return self._send_json(413, {"error": "İstek boyutu sınırı aşıldı."})
             except Exception:
-                return self._send_json(400, {"error": "Geçersiz JSON verisi."})
+                return self._send_json(400, {"error": "Geçersiz veri formatı."})
             if not isinstance(body, dict):
                 return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
 
-            user_id = body.get("user_id")
             test_id = body.get("test_id")
             answers = body.get("answers", {})
-            if not isinstance(user_id, int) or isinstance(user_id, bool):
-                return self._send_json(400, {"error": "Geçersiz kullanıcı kimliği."})
+            psi_input_mode = body.get("psi_input_mode", "keyboard")
+            if psi_input_mode not in ("keyboard", "touch"):
+                psi_input_mode = "keyboard"
+
             if not isinstance(test_id, str):
                 return self._send_json(400, {"error": "Geçersiz test kimliği."})
             if not isinstance(answers, dict):
                 return self._send_json(400, {"error": "Geçersiz yanıt formatı."})
             try:
-                duration_seconds = max(1, int(body.get("duration_seconds", 1)))
+                duration_seconds = max(1, min(7200, int(body.get("duration_seconds", 1))))
             except (TypeError, ValueError):
                 duration_seconds = 1
-
-            user = database.get_user(user_id)
-            if not user:
-                return self._send_json(400, {"error": "Geçersiz kullanıcı oturumu."})
 
             test_def = tests_data.TESTS.get(test_id)
             if not test_def:
@@ -170,26 +246,37 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             item_stats = database.get_all_item_stats()
 
             result = scoring.score_test_submission(
-                test_def, answers, duration_seconds,
-                age_group=age_group, wmi_norm=wmi_norm, psi_norm=psi_norm, item_stats=item_stats,
+                test_def,
+                answers,
+                duration_seconds,
+                age_group=age_group,
+                wmi_norm=wmi_norm,
+                psi_norm=psi_norm,
+                item_stats=item_stats,
+                psi_input_mode=psi_input_mode,
             )
 
-            # Outlier & bot protection: count only valid question IDs with non-empty answers
             valid_qids = {q["id"] for q in test_def["questions"]}
             answered_count = sum(
                 1 for qid, v in answers.items()
                 if qid in valid_qids and v not in (None, "", {}, [])
             )
-            is_valid_norm_sample = (duration_seconds >= 30) and (answered_count >= max(1, len(test_def["questions"]) // 2))
+            is_valid_norm_sample = (
+                (duration_seconds >= 45)
+                and (answered_count >= max(1, len(test_def["questions"]) // 2))
+                and (result.get("validity_warning") is None)
+            )
             mcq_outcomes = result.pop("mcq_outcomes", [])
             wmi_raw = result.pop("wmi_raw", None)
             psi_raw = result.pop("psi_raw", None)
+            review = result.pop("review", [])
             if is_valid_norm_sample:
                 database.update_item_stats(mcq_outcomes)
                 if wmi_raw is not None:
                     database.update_age_norm("wmi", age_group, float(wmi_raw))
-                if psi_raw is not None:
+                if psi_raw is not None and psi_input_mode == "keyboard":
                     database.update_age_norm("psi", age_group, float(psi_raw))
+
             attempt_id = database.save_attempt(
                 user_id=user["id"],
                 test_id=test_id,
@@ -205,23 +292,27 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                 domain_breakdown_json=json.dumps(result["domain_breakdown"], ensure_ascii=False),
             )
             rankings = database.get_rankings_for_attempt(attempt_id)
+            now_utc = datetime.now(timezone.utc)
+            cert_id = f"PM-{now_utc.strftime('%Y%m')}-{attempt_id:05d}"
 
             return self._send_json(200, {
                 "attempt_id": attempt_id,
+                "certificate_id": cert_id,
+                "completed_at": now_utc.isoformat(),
                 "user": user,
                 "test_id": test_id,
                 "test_name": test_def["title"],
                 "what_it_measures": test_def.get("what_it_measures", ""),
                 "result": result,
                 "rankings": rankings,
+                "review": review,
                 "classification_table": scoring.IQ_CLASSIFICATION_TABLE,
             })
 
         return self._send_json(404, {"error": "Endpoint bulunamadı."})
 
     def log_message(self, format, *args):
-        # Clean concise server log
-        print(f"[IQ-SERVER] {self.address_string()} - {format % args}")
+        print(f"[IQ-SERVER] {self._client_ip()} - {format % args}")
 
 
 def run(port: int | None = None):
@@ -230,7 +321,7 @@ def run(port: int | None = None):
     listen_port = int(env_port) if env_port else (port or 8765)
     host = "0.0.0.0" if env_port else "127.0.0.1"
     server = ThreadingHTTPServer((host, listen_port), IQRequestHandler)
-    print(f"Psikometrik IQ Test Platformu hazır: http://{host}:{listen_port}")
+    print(f"PsyMetrics IQ Test Platformu hazır: http://{host}:{listen_port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

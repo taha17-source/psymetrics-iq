@@ -1,51 +1,54 @@
 """
-Psikometrik IQ Test Bataryaları:
-1. ai-gf24 : AI Oluşturduğu Test — Venox Gf-24 (Yüksek Tavanlı Akışkan Zeka Testi)
-2. icar-16 : ICAR-16 (International Cognitive Ability Resource — Northwestern Univ. / SAPA)
-3. mars-ib : MaRs-IB (Matrix Reasoning Item Bank — University College London / UCL)
+PsyMetrics — Psikometrik Test Bataryaları (v2)
+1. fsiq-4  : Genel Zeka Testi — CCI-4 (4 Alanlı · Tahmini IQ · SD=15)
+2. ai-gf24 : Venox Gf-24 (Akıcı Zeka & Problem Çözme · 24 Soru)
+3. icar-16 : ICAR-16 (Genel Bilişsel Yetenek · 16 Soru)
+4. mars-ib : MaRs-IB (Görsel Soyut Mantık · 10 Soru)
 
-Her görsel soru, frontend'deki deterministik SVG motoru tarafından piksel-netliğinde çizilir:
-- visual.type == "matrix3x3": 3x3 matris (8 dolu hücre + 1 '?' hücresi) ve 6 SVG şık
-- visual.type == "cube3d": İzometrik 3D küp döndürme veya açılım sorusu ve 6 SVG şık
-- visual.type == "none": Saf metin / sayısal / mantıksal soru
+Desteklenen görsel motor tipleri (static/app.js):
+- matrix3x3       : 3x3 görsel matris (8 hücre + '?')
+- analogy         : Görsel benzetme (A → B ise C → ?)
+- sequence_visual : 4 adımlı görsel dizi (1, 2, 3, 4 → ?)
+- odd_one_out     : Kuralı bozan şekli bulma (seçenekler doğrudan görsel)
+- numgrid         : 3x3 sayı tablosu (8 sayı + '?')
+- cube3d          : 3 boyutlu küp döndürme
+- none            : Metin / sayı / mantık sorusu
 """
 
 TESTS = {
     "fsiq-4": {
         "id": "fsiq-4",
         "is_full_iq": True,
-        "badge": "BİLEŞİK BİLİŞSEL ENDEKS (CCI · TAHMİNİ IQ)",
-        "title": "Bileşik Bilişsel Endeks — CCI-4 (Tahmini Tam Ölçek IQ · WAIS-IV Mimarisi)",
-        "institution": "Hibrit Bilimsel Batarya: Açık Kaynak Akademik (ICAR/MaRs-IB) + Yapay Zeka Tarafından Hazırlanmıştır (WMI/PSI)",
-        "metric_name": "Bileşik Bilişsel Endeks (CCI · SD=15)",
+        "badge": "ANA TEST · TAHMİNİ IQ (SD=15)",
+        "title": "Genel Zeka Testi — CCI-4 (4 Alanlı)",
+        "institution": "WAIS-IV 4 Alan Mimarisi (Görsel Mantık · Sözel Muhakeme · Hafıza · İşlem Hızı)",
+        "metric_name": "Tahmini IQ (SD=15)",
         "what_it_measures": (
-            "Bu test, klinik IQ testlerinin (WAIS-IV) 4 ana sütununu bir araya getirerek yaş grubunuza göre Tahmini Tam Ölçek IQ (CCI · SD=15) hesaplar:<br/>"
-            "• <strong>Algısal Muhakeme (PRI %32):</strong> Yeni görsel örüntüleri ve 3 boyutlu ilişkileri çözme gücü.<br/>"
-            "• <strong>Sözel Kavrama (VCI %28):</strong> Kavramlar arası ilişki kurma ve kesin mantıksal çıkarım yapma.<br/>"
-            "• <strong>Çalışma Belleği (WMI %22):</strong> Zihinde aynı anda bilgiyi tutup tersine çevirebilme (Digit Span).<br/>"
-            "• <strong>İşlem Hızı (PSI %18):</strong> Süre baskısı altında hatasız ve hızlı görsel tarama yapma.<br/>"
-            "<em>Not: Klinik/hastane tanısı yerine geçmez; akademik yaş normları + canlı veritabanı ile kalibre edilir.</em>"
+            "Zekânın 4 temel boyutunu birlikte ölçerek yaş grubunuza göre <strong>Tahmini IQ (SD=15)</strong> ve güven aralığı hesaplar:<br/>"
+            "• <strong>Görsel ve Uzamsal Mantık (PRI %32):</strong> Şekil kuralları, görsel ilişkiler ve 3 boyutlu düşünme (8 soru).<br/>"
+            "• <strong>Sözel ve Mantıksal Muhakeme (VCI %28):</strong> Kavram ilişkileri, çıkarım ve problem çözme (8 soru).<br/>"
+            "• <strong>Çalışma Belleği (WMI %22):</strong> Ekranda geçen sayıları akılda tutup düzden ve tersten yazma.<br/>"
+            "• <strong>İşlem Hızı (PSI %18):</strong> 60 saniyede hızlı ve hatasız sembol eşleştirme.<br/>"
+            "<em>Not: Klinik/hastane tanısı yerine geçmez; istatistiksel güven aralığıyla birlikte bilimsel tahmin sunar.</em>"
         ),
-        "short_desc": "4 indeksli Tahmini Tam Ölçek IQ (CCI) ölçümü: Matris/3D (PRI) + Sözel Mantık (VCI) + İnteraktif Sayı Dizisi Ezberleme (WMI) + 60 sn Sembol Kodlama İşlem Hızı (PSI).",
-        "duration_minutes": 20,
+        "short_desc": "En kapsamlı ölçüm: 8 görsel-uzamsal soru, 8 sözel mantık sorusu, hafıza testi ve 60 sn hız testi.",
+        "duration_minutes": 25,
         "ceiling_iq": 145,
         "floor_iq": 60,
         "sd": 15,
         "rules": [
-            "Bu test, platformdaki TEK 4 indeksli Bileşik Bilişsel Endeks (CCI — Tahmini Tam Ölçek IQ, SD=15) bataryasıdır; klinik tanı yerine geçmez.",
-            "Kaynak Şeffaflığı: Matris ve 3D bölümleri açık kaynak akademik (UCL MaRs-IB & Northwestern ICAR) ilkelerine dayanır; Çalışma Belleği (Digit Span), İşlem Hızı (Sembol Kodlama) ve eksik sözel maddeler Yapay Zeka Tarafından Hazırlanmıştır ve her soruda açıkça etiketlenir.",
-            "WMI (Çalışma Belleği) bölümünde sayılar ekranda 1'er saniye yanıp söner; bazıları düzden, bazıları tersten girilmelidir. Kağıt-kalem kullanmayın.",
-            "PSI (İşlem Hızı) bölümünde 60 saniye boyunca üstteki Sembol–Rakam anahtar tablosuna bakarak mümkün olan en fazla doğru eşleştirmeyi yapın.",
-            "Sonuçta 4 ayrı indeks puanınız (PRI, VCI, WMI, PSI) ve yaş grubunuza göre kalibre edilmiş Bileşik Bilişsel Endeks (CCI — Tahmini Tam Ölçek IQ, SD=15) puanınız raporlanır."
+            "Toplam 18 bölümden oluşur (16 çoktan seçmeli soru + 1 hafıza testi + 1 hız testi) ve süresi 25 dakikadır.",
+            "Boş bırakmak yerine en mantıklı gelen seçeneği işaretlemeniz önerilir; yanlış cevap ekstra puan silmez (hız testi hariç).",
+            "Hafıza bölümünde kâğıt-kalem kullanmadan sayıları aklınızda tutmaya çalışın.",
+            "Test bitiminde tüm soruların doğru cevaplarını, açıklamalarını görebilir ve sonuç belgenizi indirebilirsiniz."
         ],
         "questions": [
-            # PRI (5 soru - Açık Kaynak Akademik İlkeler)
+            # ==================== PRI (8 Çeşitli Görsel/Uzamsal Soru) ====================
             {
                 "id": "fsiq_pri1", "index_code": "PRI", "type": "mcq",
-                "source_label": "📚 Açık Kaynak Akademik (UCL MaRs-IB İlkeleri)",
-                "domain": "PRI · Algısal Muhakeme", "difficulty_label": "Kolay-Orta",
-                "irt_a": 1.3, "irt_b": -0.5, "weight": 1.2,
-                "prompt": "Her satır ve sütunda 3 şekil ve 3 renk birer kez yer alır. (?) yerine hangisi gelmelidir?",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Kolay",
+                "irt_a": 1.25, "irt_b": -1.2, "weight": 1.0,
+                "prompt": "Her satır ve sütunda 3 farklı şekil ile 3 farklı renk birer kez yer alıyor. Soru işareti (?) yerine hangisi gelmelidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -66,14 +69,57 @@ TESTS = {
                     {"key": "C", "cell": {"shape": "circle", "fill": "solid", "color": "#f59e0b"}},
                     {"key": "D", "cell": {"shape": "square", "fill": "solid", "color": "#10b981"}},
                 ],
-                "answer": "B"
+                "answer": "B",
+                "explanation": "Son satırda kare ve üçgen var, eksik şekil daire. Renk olarak sarı ve mavi var, eksik renk yeşil. Bu yüzden yeşil daire gelmelidir."
             },
             {
                 "id": "fsiq_pri2", "index_code": "PRI", "type": "mcq",
-                "source_label": "📚 Açık Kaynak Akademik (Northwestern ICAR 3D İlkeleri)",
-                "domain": "PRI · 3D Uzamsal", "difficulty_label": "Orta",
-                "irt_a": 1.35, "irt_b": 0.1, "weight": 1.4,
-                "prompt": "Referans küpün 6 yüzü de farklıdır. Aşağıdakilerden hangisi aynı küpün döndürülmüş halidir?",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Kolay-Orta",
+                "irt_a": 1.3, "irt_b": -0.7, "weight": 1.2,
+                "prompt": "Üstteki ilk şekil belirli bir kuralla ikinci şekle dönüşmüştür. Aynı kural alttaki şekle uygulanırsa (?) yerine hangisi gelir?",
+                "visual": {
+                    "type": "analogy",
+                    "a": {"shape": "square", "fill": "solid", "color": "#38bdf8", "count": 1},
+                    "b": {"shape": "square", "fill": "outline", "color": "#38bdf8", "count": 2},
+                    "c": {"shape": "triangle", "fill": "solid", "color": "#f59e0b", "count": 1}
+                },
+                "options": [
+                    {"key": "A", "cell": {"shape": "triangle", "fill": "solid", "color": "#f59e0b", "count": 2}},
+                    {"key": "B", "cell": {"shape": "triangle", "fill": "outline", "color": "#38bdf8", "count": 2}},
+                    {"key": "C", "cell": {"shape": "triangle", "fill": "outline", "color": "#f59e0b", "count": 2}},
+                    {"key": "D", "cell": {"shape": "triangle", "fill": "striped", "color": "#f59e0b", "count": 3}},
+                ],
+                "answer": "C",
+                "explanation": "Kural: Şeklin rengi ve türü korunuyor, içi dolu halden boş (çerçeve) hale geçiyor ve adedi 1'den 2'ye çıkıyor. Dolayısıyla 2 adet içi boş sarı üçgen olur."
+            },
+            {
+                "id": "fsiq_pri3", "index_code": "PRI", "type": "mcq",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": -0.2, "weight": 1.4,
+                "prompt": "Soldan sağa doğru ok belirli bir düzende dönüyor ve alttaki noktalar artıyor. Sıradaki (?) şekil hangisidir?",
+                "visual": {
+                    "type": "sequence_visual",
+                    "items": [
+                        {"shape": "arrow", "rot": 0,   "color": "#38bdf8", "dots": 1},
+                        {"shape": "arrow", "rot": 90,  "color": "#38bdf8", "dots": 2},
+                        {"shape": "arrow", "rot": 180, "color": "#38bdf8", "dots": 3},
+                        {"shape": "arrow", "rot": 270, "color": "#38bdf8", "dots": 4}
+                    ]
+                },
+                "options": [
+                    {"key": "A", "cell": {"shape": "arrow", "rot": 90,  "color": "#38bdf8", "dots": 5}},
+                    {"key": "B", "cell": {"shape": "arrow", "rot": 0,   "color": "#38bdf8", "dots": 4}},
+                    {"key": "C", "cell": {"shape": "arrow", "rot": 180, "color": "#38bdf8", "dots": 5}},
+                    {"key": "D", "cell": {"shape": "arrow", "rot": 0,   "color": "#38bdf8", "dots": 5}},
+                ],
+                "answer": "D",
+                "explanation": "Ok her adımda saat yönünde 90° dönüyor (yukarı → sağ → aşağı → sol → tekrar yukarı) ve nokta sayısı 1 artıyor (4'ten 5'e çıkar)."
+            },
+            {
+                "id": "fsiq_pri4", "index_code": "PRI", "type": "mcq",
+                "domain": "3D Uzamsal (PRI)", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": 0.25, "weight": 1.6,
+                "prompt": "Üstteki küpün 6 yüzünde de farklı semboller var. Bu küp çevrildiğinde aşağıdakilerden hangisi AYNI küp olabilir?",
                 "visual": {"type": "cube3d", "ref": {"top": "star", "left": "diamond", "right": "cross"}},
                 "options": [
                     {"key": "A", "cube": {"top": "cross", "left": "star", "right": "diamond"}},
@@ -81,14 +127,57 @@ TESTS = {
                     {"key": "C", "cube": {"top": "diamond", "left": "star", "right": "cross"}},
                     {"key": "D", "cube": {"top": "star", "left": "cross", "right": "diamond"}},
                 ],
-                "answer": "A"
+                "answer": "A",
+                "explanation": "Küpün ön köşesine bakıldığında saat yönünde (üst → sağ → sol) sıralama 'Yıldız → Artı → Baklava' şeklindedir. Bu sırayı bozmadan çevrilen tek seçenek 'Üst: Artı, Sağ: Baklava, Sol: Yıldız' olanıdır."
             },
             {
-                "id": "fsiq_pri3", "index_code": "PRI", "type": "mcq",
-                "source_label": "📚 Açık Kaynak Akademik (UCL MaRs-IB İlkeleri)",
-                "domain": "PRI · Algısal Muhakeme", "difficulty_label": "Zor",
-                "irt_a": 1.45, "irt_b": 1.8, "weight": 1.9,
-                "prompt": "Her satırda ilk iki hücredeki çizgiler birleşip ortak olanlar silinir (XOR). (?) hangisidir?",
+                "id": "fsiq_pri5", "index_code": "PRI", "type": "mcq",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Orta-Zor",
+                "irt_a": 1.4, "irt_b": 0.65, "weight": 1.8,
+                "prompt": "Aşağıdaki 4 şekilden üçü aynı kurala uyuyor, biri kuralı bozuyor. Farklı olan şekil hangisidir?",
+                "visual": {"type": "odd_one_out"},
+                "options": [
+                    {"key": "A", "cell": {"grid3": [1,0,1, 0,1,0, 1,0,1], "color": "#10b981"}},
+                    {"key": "B", "cell": {"grid3": [0,1,0, 1,1,1, 0,1,0], "color": "#10b981"}},
+                    {"key": "C", "cell": {"grid3": [1,1,0, 0,1,0, 0,1,1], "color": "#10b981"}},
+                    {"key": "D", "cell": {"grid3": [1,1,1, 0,1,0, 0,0,1], "color": "#10b981"}},
+                ],
+                "answer": "D",
+                "explanation": "İlk üç şekil 180° döndürüldüğünde kendisiyle tamamen aynı (merkeze göre simetrik) kalır ve 5 kare içerir. D seçeneği ise simetrik değildir."
+            },
+            {
+                "id": "fsiq_pri6", "index_code": "PRI", "type": "mcq",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Zor",
+                "irt_a": 1.45, "irt_b": 1.05, "weight": 2.0,
+                "prompt": "Her satırda ilk iki kutunun ikisinde birden bulunan ORTAK çizgiler 3. kutuya yazılıyor. (?) yerine hangisi gelmelidir?",
+                "visual": {
+                    "type": "matrix3x3",
+                    "cells": [
+                        {"segments": ["top", "bottom", "left", "diag1"], "color": "#10b981"},
+                        {"segments": ["top", "right", "diag1", "crossH"], "color": "#10b981"},
+                        {"segments": ["top", "diag1"], "color": "#10b981"},
+                        {"segments": ["left", "right", "crossH", "crossV"], "color": "#10b981"},
+                        {"segments": ["bottom", "right", "crossV", "diag2"], "color": "#10b981"},
+                        {"segments": ["right", "crossV"], "color": "#10b981"},
+                        {"segments": ["top", "left", "bottom", "diag2", "crossH"], "color": "#10b981"},
+                        {"segments": ["left", "right", "bottom", "diag1", "crossH"], "color": "#10b981"},
+                        None
+                    ]
+                },
+                "options": [
+                    {"key": "A", "cell": {"segments": ["left", "bottom", "diag2"], "color": "#10b981"}},
+                    {"key": "B", "cell": {"segments": ["top", "left", "crossH"], "color": "#10b981"}},
+                    {"key": "C", "cell": {"segments": ["left", "bottom", "crossH"], "color": "#10b981"}},
+                    {"key": "D", "cell": {"segments": ["left", "right", "crossH"], "color": "#10b981"}},
+                ],
+                "answer": "C",
+                "explanation": "Son satırdaki 1. kutu ile 2. kutuda ortak olan çizgiler: sol kenar, alt kenar ve ortadaki yatay çizgidir."
+            },
+            {
+                "id": "fsiq_pri7", "index_code": "PRI", "type": "mcq",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.45, "weight": 2.3,
+                "prompt": "Her satırda ilk iki kutudaki çizgiler üst üste konuyor; ikisinde de ortak olanlar siliniyor, yalnız tek kutuda olanlar kalıyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -104,132 +193,191 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"segments": ["top", "right", "diag1"], "color": "#38bdf8"}},
-                    {"key": "B", "cell": {"segments": ["top", "left", "diag1"], "color": "#38bdf8"}},
+                    {"key": "A", "cell": {"segments": ["top", "left", "diag1"], "color": "#38bdf8"}},
+                    {"key": "B", "cell": {"segments": ["top", "right", "diag1"], "color": "#38bdf8"}},
                     {"key": "C", "cell": {"segments": ["right", "diag1", "diag2"], "color": "#38bdf8"}},
                     {"key": "D", "cell": {"segments": ["bottom", "right", "diag1"], "color": "#38bdf8"}},
                 ],
-                "answer": "A"
+                "answer": "B",
+                "explanation": "Son satırda sol kenar ve sağdan sola köşegen iki kutuda da ortak olduğu için silinir. Geriye yalnız tek kutuda bulunan üst kenar, sağ kenar ve soldan sağa köşegen kalır."
             },
             {
-                "id": "fsiq_pri4", "index_code": "PRI", "type": "mcq",
-                "source_label": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (Yüksek Tavan Matris)",
-                "domain": "PRI · Algısal Muhakeme", "difficulty_label": "Çok Zor",
-                "irt_a": 1.55, "irt_b": 2.4, "weight": 2.6,
-                "prompt": "3×3 ızgara her adımda saat yönünde 90° dönüyor. (?) yerine hangisi gelmelidir?",
+                "id": "fsiq_pri8", "index_code": "PRI", "type": "mcq",
+                "domain": "Görsel Mantık (PRI)", "difficulty_label": "Çok Zor",
+                "irt_a": 1.55, "irt_b": 1.85, "weight": 2.6,
+                "prompt": "Her satırda 3×3 kare deseni bir kutudan diğerine geçerken saat yönünde 90° dönüyor. Son kutu (?) hangisi olmalıdır?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
-                        {"grid3": [1,1,0, 0,0,0, 0,0,1], "color": "#a855f7"},
-                        {"grid3": [0,0,1, 0,0,1, 1,0,0], "color": "#a855f7"},
-                        {"grid3": [1,0,0, 0,0,0, 0,1,1], "color": "#a855f7"},
-                        {"grid3": [0,1,0, 1,1,0, 0,0,0], "color": "#a855f7"},
-                        {"grid3": [0,1,0, 0,1,1, 0,0,0], "color": "#a855f7"},
-                        {"grid3": [0,0,0, 0,1,1, 0,1,0], "color": "#a855f7"},
-                        {"grid3": [1,0,0, 1,0,0, 0,1,0], "color": "#a855f7"},
-                        {"grid3": [0,1,1, 1,0,0, 0,0,0], "color": "#a855f7"},
+                        {"grid3": [1,0,0, 1,1,0, 0,0,1], "color": "#a855f7"},
+                        {"grid3": [0,1,1, 0,1,0, 1,0,0], "color": "#a855f7"},
+                        {"grid3": [1,0,0, 0,1,1, 0,0,1], "color": "#a855f7"},
+                        {"grid3": [0,1,1, 0,0,0, 1,0,0], "color": "#a855f7"},
+                        {"grid3": [1,0,0, 0,0,1, 0,0,1], "color": "#a855f7"},
+                        {"grid3": [0,0,1, 0,0,0, 1,1,0], "color": "#a855f7"},
+                        {"grid3": [1,0,0, 1,0,0, 0,1,1], "color": "#a855f7"},
+                        {"grid3": [0,1,1, 1,0,0, 1,0,0], "color": "#a855f7"},
                         None
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"grid3": [0,1,0, 0,0,1, 0,0,1], "color": "#a855f7"}},
-                    {"key": "B", "cell": {"grid3": [0,0,1, 0,0,1, 0,1,0], "color": "#a855f7"}},
-                    {"key": "C", "cell": {"grid3": [0,1,0, 1,0,0, 1,0,0], "color": "#a855f7"}},
-                    {"key": "D", "cell": {"grid3": [1,0,0, 0,0,1, 0,1,1], "color": "#a855f7"}},
+                    {"key": "A", "cell": {"grid3": [0,0,1, 0,0,1, 1,1,0], "color": "#a855f7"}},
+                    {"key": "B", "cell": {"grid3": [1,1,0, 0,0,1, 0,0,1], "color": "#a855f7"}},
+                    {"key": "C", "cell": {"grid3": [1,0,0, 1,0,0, 0,1,1], "color": "#a855f7"}},
+                    {"key": "D", "cell": {"grid3": [1,1,0, 1,0,0, 0,0,1], "color": "#a855f7"}},
                 ],
-                "answer": "A"
+                "answer": "B",
+                "explanation": "Son satırın 2. kutusunu saat yönünde 90° çevirdiğimizde sol sütundaki kareler (alttan üste) üst satıra (soldan sağa), üst satırdaki kareler ise sağ sütuna geçer. Sonuç: üstte 2 kare solda, sağ sütunda altta 2 kare."
             },
 
-            # VCI (4 soru - Sözel Kavrama & Mantık)
+            # ==================== VCI (8 Sade Türkçe Sözel & Mantıksal Soru) ====================
             {
                 "id": "fsiq_vci1", "index_code": "VCI", "type": "mcq",
-                "source_label": "📚 Açık Kaynak Akademik (ICAR Sözel Muhakeme İlkeleri)",
-                "domain": "VCI · Sözel Kavrama", "difficulty_label": "Kolay-Orta",
-                "irt_a": 1.25, "irt_b": -0.6, "weight": 1.2,
-                "prompt": "Tüm K'ler L'dir. Hiçbir L, M değildir.\nBu iki öncülden KESİN olarak hangisi çıkarılabilir?",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Kolay",
+                "irt_a": 1.25, "irt_b": -1.1, "weight": 1.0,
+                "prompt": "\"TERMOMETRE\" ile \"SICAKLIK\" arasındaki ilişki, aşağıdakilerden hangisinde aynı şekilde vardır?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "Bazı K'ler M'dir."},
-                    {"key": "B", "text": "Hiçbir K, M değildir."},
-                    {"key": "C", "text": "Tüm L'ler K'dir."},
-                    {"key": "D", "text": "Bazı M'ler L'dir."},
+                    {"key": "A", "text": "Saat — Pil"},
+                    {"key": "B", "text": "Cetvel — Tahta"},
+                    {"key": "C", "text": "Pusula — Yön"},
+                    {"key": "D", "text": "Terazi — Kilogram"},
                 ],
-                "answer": "B"
+                "answer": "C",
+                "explanation": "Termometre sıcaklığı gösteren/ölçen araçtır. Aynı şekilde pusula da yönü gösteren araçtır. (Kilogram bir ölçü birimidir, ölçülen kavram kütle/ağırlıktır.)"
             },
             {
                 "id": "fsiq_vci2", "index_code": "VCI", "type": "mcq",
-                "source_label": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (WAIS Benzerlik/Analoji)",
-                "domain": "VCI · Sözel Kavrama", "difficulty_label": "Orta",
-                "irt_a": 1.35, "irt_b": 0.2, "weight": 1.5,
-                "prompt": "Kavramsal Analoji:  \"TERMOMETRE : SICAKLIK\"  ilişkisi aşağıdakilerden hangisiyle en kesin biçimde örtüşür?",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Kolay-Orta",
+                "irt_a": 1.3, "irt_b": -0.6, "weight": 1.2,
+                "prompt": "Aşağıdaki kelime çiftlerinden hangisi diğer üçünden FARKLI bir ilişki taşır?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "PUSULA : YÖN"},
-                    {"key": "B", "text": "SAAT : PİL"},
-                    {"key": "C", "text": "TERAZİ : KİLOGRAM"},
-                    {"key": "D", "text": "CETVEL : TAHTA"},
+                    {"key": "A", "text": "Sayfa — Kitap"},
+                    {"key": "B", "text": "Fırça — Boya"},
+                    {"key": "C", "text": "Yaprak — Ağaç"},
+                    {"key": "D", "text": "Tuş — Klavye"},
                 ],
-                "answer": "A"
+                "answer": "B",
+                "explanation": "Sayfa kitabın, yaprak ağacın, tuş klavyenin bir parçasıdır (parça-bütün ilişkisi). Fırça ise boyanın parçası değil, boyayı sürmeye yarayan ayrı bir araçtır."
             },
             {
                 "id": "fsiq_vci3", "index_code": "VCI", "type": "mcq",
-                "source_label": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (Koşullu Mantık)",
-                "domain": "VCI · Sözel Kavrama", "difficulty_label": "Zor",
-                "irt_a": 1.45, "irt_b": 1.8, "weight": 2.0,
-                "prompt": "\"Eğer sistem aşırı ısınırsa alarm çalar.\" önermesi doğru kabul edildiğinde, aşağıdakilerden hangisi mantıksal olarak KESİN doğrudur?",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Orta",
+                "irt_a": 1.3, "irt_b": -0.15, "weight": 1.4,
+                "prompt": "Bütün çınarlar ağaçtır. Hiçbir ağaç taş değildir.\nBu iki cümleden KESİN olarak hangisi çıkar?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "Alarm çaldıysa sistem kesinlikle aşırı ısınmıştır."},
-                    {"key": "B", "text": "Sistem aşırı ısınmazsa alarm çalmaz."},
-                    {"key": "C", "text": "Alarm çalmadıysa sistem aşırı ısınmamıştır."},
-                    {"key": "D", "text": "Alarm çalmadığında sistem aşırı ısınmış olabilir."},
+                    {"key": "A", "text": "Bütün ağaçlar çınardır."},
+                    {"key": "B", "text": "Bazı çınarlar taştır."},
+                    {"key": "C", "text": "Bazı taşlar ağaçtır."},
+                    {"key": "D", "text": "Hiçbir çınar taş değildir."},
                 ],
-                "answer": "C"
+                "answer": "D",
+                "explanation": "Çınarlar ağaç grubunun içindedir. Ağaçların hiçbiri taş olamadığına göre, çınarların da hiçbiri taş olamaz."
             },
             {
                 "id": "fsiq_vci4", "index_code": "VCI", "type": "mcq",
-                "source_label": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (Yüksek Tavan Mantık)",
-                "domain": "VCI · Sözel Kavrama", "difficulty_label": "Çok Zor",
-                "irt_a": 1.55, "irt_b": 2.5, "weight": 2.6,
-                "prompt": "Bir adada Şövalyeler hep doğru, Yalancılar hep yalan söyler. X ve Y ile karşılaştınız.\nX şöyle der: \"İkimizden en az biri Yalancıdır.\"\nX ve Y'nin kimlikleri kesin olarak nedir?",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": 0.25, "weight": 1.6,
+                "prompt": "Alttan üste 1'den 4'e kadar dört kitap rafı var:\n• Tarih kitapları, Fizik rafının hemen üstündedir.\n• Edebiyat en alt rafta değildir.\n• Matematik en üstteki 4. raftadır.\nBuna göre en alttaki 1. rafta hangi kitaplar vardır?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "X Şövalye, Y Şövalye"},
-                    {"key": "B", "text": "X Şövalye, Y Yalancı"},
-                    {"key": "C", "text": "X Yalancı, Y Şövalye"},
-                    {"key": "D", "text": "X Yalancı, Y Yalancı"},
+                    {"key": "A", "text": "Fizik"},
+                    {"key": "B", "text": "Tarih"},
+                    {"key": "C", "text": "Edebiyat"},
+                    {"key": "D", "text": "Matematik"},
                 ],
-                "answer": "B"
+                "answer": "A",
+                "explanation": "Matematik 4. rafta. Tarih, Fiziğin üstünde olduğu için 1. rafta olamaz; Edebiyat da 1. rafta değil. Dolayısıyla 1. rafta kesinlikle Fizik vardır (Sıra alttan üste: Fizik, Tarih, Edebiyat, Matematik)."
+            },
+            {
+                "id": "fsiq_vci5", "index_code": "VCI", "type": "mcq",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Orta-Zor",
+                "irt_a": 1.4, "irt_b": 0.65, "weight": 1.8,
+                "prompt": "14 kişilik bir sınıfta herkesin en az bir kalemi var (mavi veya siyah; bazılarında ikisi de var). 9 kişide mavi, 8 kişide siyah kalem varsa, SADECE mavi kalemi olan kaç kişi vardır?",
+                "visual": {"type": "none"},
+                "options": [
+                    {"key": "A", "text": "3"},
+                    {"key": "B", "text": "5"},
+                    {"key": "C", "text": "6"},
+                    {"key": "D", "text": "8"},
+                ],
+                "answer": "C",
+                "explanation": "9 + 8 = 17 yapar; sınıf 14 kişi olduğuna göre 17 - 14 = 3 kişide hem mavi hem siyah kalem vardır. Mavi kalemi olan 9 kişiden bu 3 kişiyi çıkarırsak 6 kişide sadece mavi kalem vardır."
+            },
+            {
+                "id": "fsiq_vci6", "index_code": "VCI", "type": "mcq",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Zor",
+                "irt_a": 1.45, "irt_b": 1.05, "weight": 2.0,
+                "prompt": "\"Motor aşırı ısınırsa uyarı ışığı yanar.\" bilgisi kesin olarak doğrudur.\nBuna göre aşağıdakilerden hangisi kesinlikle doğrudur?",
+                "visual": {"type": "none"},
+                "options": [
+                    {"key": "A", "text": "Uyarı ışığı yandıysa motor kesin aşırı ısınmıştır."},
+                    {"key": "B", "text": "Uyarı ışığı yanmadıysa motor aşırı ısınmamıştır."},
+                    {"key": "C", "text": "Motor aşırı ısınmazsa uyarı ışığı hiç yanmaz."},
+                    {"key": "D", "text": "Uyarı ışığı yanmıyorken motor aşırı ısınmış olabilir."},
+                ],
+                "answer": "B",
+                "explanation": "Motor aşırı ısınsaydı ışık mutlaka yanacaktı. Işık yanmadığına göre motor aşırı ısınmamıştır. (Işık başka bir arızadan da yanabileceği için A ve C kesin değildir.)"
+            },
+            {
+                "id": "fsiq_vci7", "index_code": "VCI", "type": "mcq",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.45, "weight": 2.3,
+                "prompt": "Bir arkadaşın \"Bu takımdaki herkes her gün koşuyor.\" dedi ve bu sözün YANLIŞ olduğu ortaya çıktı.\nBuna göre aşağıdakilerden hangisi KESİN olarak doğrudur?",
+                "visual": {"type": "none"},
+                "options": [
+                    {"key": "A", "text": "Takımda kimse koşmamaktadır."},
+                    {"key": "B", "text": "Takımın yarısından fazlası koşmamaktadır."},
+                    {"key": "C", "text": "Takımda her gün koşmayan en az bir kişi vardır."},
+                    {"key": "D", "text": "Takımda sadece bir kişi koşmamaktadır."},
+                ],
+                "answer": "C",
+                "explanation": "'Herkes yapıyor' cümlesinin yanlış olması için tek bir kişinin bile yapmaması yeterlidir. Yani kesin olarak bildiğimiz tek şey, her gün koşmayan en az bir kişi olduğudur."
+            },
+            {
+                "id": "fsiq_vci8", "index_code": "VCI", "type": "mcq",
+                "domain": "Sözel Mantık (VCI)", "difficulty_label": "Çok Zor",
+                "irt_a": 1.55, "irt_b": 1.85, "weight": 2.6,
+                "prompt": "İki kişi var: Mert ve Kerem. Biri hep doğru, diğeri hep yalan söylüyor olabilir (ya da ikisi de aynı türde olabilir).\nMert şöyle diyor: \"İkimizden en az biri hep yalan söyleyen biridir.\"\nBuna göre Mert ve Kerem kimdir?",
+                "visual": {"type": "none"},
+                "options": [
+                    {"key": "A", "text": "İkisi de doğrucu"},
+                    {"key": "B", "text": "Mert yalancı, Kerem doğrucu"},
+                    {"key": "C", "text": "İkisi de yalancı"},
+                    {"key": "D", "text": "Mert doğrucu, Kerem yalancı"},
+                ],
+                "answer": "D",
+                "explanation": "Mert yalancı olsaydı, 'ikimizden en az biri yalancı' sözü DOĞRU çıkardı — ama yalancı doğru söyleyemez, çelişki! Demek ki Mert kesin doğrucu. Sözü doğru olduğuna göre diğer kişi yani Kerem yalancıdır."
             },
 
-            # WMI (İnteraktif Digit Span Modülü - Yapay Zeka Tarafından Hazırlanmıştır)
+            # ==================== WMI (Çalışma Belleği - 8 Aşama) ====================
             {
                 "id": "fsiq_wmi", "index_code": "WMI", "type": "digit_span",
-                "source_label": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (WAIS-IV Digit Span Protokolü)",
-                "domain": "WMI · Çalışma Belleği", "difficulty_label": "İnteraktif (8 Aşama)",
+                "domain": "Çalışma Belleği (WMI)", "difficulty_label": "İnteraktif (8 Tur)",
                 "weight": 4.0,
-                "prompt": "Çalışma Belleği Testi (Digit Span): Ekranda 1'er saniye arayla gösterilecek rakamları aklınızda tutun. İlk 4 turda DÜZDEN, son 4 turda TERSTEN yazın.",
+                "prompt": "Ekranda 1'er saniye arayla çıkacak rakamları aklınızda tutun. İlk 4 turda gördüğünüz sırayla (DÜZDEN), son 4 turda sondan başa (TERSTEN) yazın.",
                 "visual": {"type": "digit_span"},
                 "trials": [
-                    {"mode": "forward",  "digits": "4829",     "label": "Tur 1/8 — DÜZDEN yazın (4 hane)"},
-                    {"mode": "forward",  "digits": "71946",    "label": "Tur 2/8 — DÜZDEN yazın (5 hane)"},
-                    {"mode": "forward",  "digits": "395182",   "label": "Tur 3/8 — DÜZDEN yazın (6 hane)"},
-                    {"mode": "forward",  "digits": "8294715",  "label": "Tur 4/8 — DÜZDEN yazın (7 hane)"},
-                    {"mode": "backward", "digits": "6294",     "label": "Tur 5/8 — TERSTEN yazın (4 hane)"},
-                    {"mode": "backward", "digits": "83715",    "label": "Tur 6/8 — TERSTEN yazın (5 hane)"},
-                    {"mode": "backward", "digits": "519462",   "label": "Tur 7/8 — TERSTEN yazın (6 hane)"},
-                    {"mode": "backward", "digits": "3948162",  "label": "Tur 8/8 — TERSTEN yazın (7 hane)"},
+                    {"mode": "forward",  "digits": "4829",     "label": "Tur 1/8 — DÜZDEN yazın (4 rakam)"},
+                    {"mode": "forward",  "digits": "71946",    "label": "Tur 2/8 — DÜZDEN yazın (5 rakam)"},
+                    {"mode": "forward",  "digits": "395182",   "label": "Tur 3/8 — DÜZDEN yazın (6 rakam)"},
+                    {"mode": "forward",  "digits": "8294715",  "label": "Tur 4/8 — DÜZDEN yazın (7 rakam)"},
+                    {"mode": "backward", "digits": "592",      "label": "Tur 5/8 — TERSTEN yazın (3 rakam)"},
+                    {"mode": "backward", "digits": "6294",     "label": "Tur 6/8 — TERSTEN yazın (4 rakam)"},
+                    {"mode": "backward", "digits": "83715",    "label": "Tur 7/8 — TERSTEN yazın (5 rakam)"},
+                    {"mode": "backward", "digits": "519462",   "label": "Tur 8/8 — TERSTEN yazın (6 rakam)"},
                 ],
                 "options": []
             },
 
-            # PSI (İnteraktif 60sn Digit-Symbol Coding Modülü - Yapay Zeka Tarafından Hazırlanmıştır)
+            # ==================== PSI (İşlem Hızı - 60 sn) ====================
             {
                 "id": "fsiq_psi", "index_code": "PSI", "type": "symbol_coding",
-                "source_label": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (WAIS-IV Sembol Kodlama Protokolü)",
-                "domain": "PSI · İşlem Hızı", "difficulty_label": "60 Saniye Süreli",
+                "domain": "İşlem Hızı (PSI)", "difficulty_label": "60 Saniye Süreli",
                 "weight": 4.0,
-                "prompt": "İşlem Hızı Testi (Sembol–Rakam Kodlama): 60 saniye boyunca ekranda beliren sembolün üstteki tabloda karşılık geldiği rakama (1–6) hızla tıklayın veya klavyeden basın.",
+                "prompt": "60 saniye boyunca ekranda çıkan sembolün üstteki tabloda karşılık geldiği rakama (1–6) hızla dokunun veya klavyeden basın.",
                 "visual": {"type": "symbol_coding"},
                 "duration_sec": 60,
                 "key_map": [
@@ -248,34 +396,30 @@ TESTS = {
     "ai-gf24": {
         "id": "ai-gf24",
         "is_full_iq": False,
-        "badge": "YAPAY ZEKA TARAFINDAN HAZIRLANMIŞTIR · Gf",
-        "title": "Venox Gf-24 — Akıcı Zeka (Fluid Intelligence) Testi",
-        "institution": "🤖 Yapay Zeka Tarafından Hazırlanmıştır (Raven RAPM & Cattell Gf İlkeleri)",
+        "badge": "AKIŞKAN ZEKA · 24 SORU",
+        "title": "Venox Gf-24 — Akıcı Zeka Testi",
+        "institution": "Özel Problem Çözme Bataryası (Matris · Sayı Tablosu · 3D · Mantık)",
         "metric_name": "Akıcı Zeka (Gf) Skoru (0–100)",
         "what_it_measures": (
-            "Bu test doğrudan IQ puanı vermez; zekânın en kritik motoru olan <strong>Akıcı Zekâyı (Gf)</strong> ölçer.<br/>"
-            "<strong>Akıcı Zekâ nedir?</strong> Daha önce okulda ezberlediğin bilgilere veya genel kültüre hiç dayanmadan, hayatında ilk kez gördüğün karmaşık bir problemi mantık yürüterek çözme becerindir. "
-            "Matris örüntüleri, sayı dizileri, 3D uzamsal döndürme ve saf mantık üzerinden 0–100 puan ve yüzdelik dilim verir. Tüm sorular Yapay Zeka Tarafından Hazırlanmıştır."
+            "Okul ezberine değil, tamamen ilk kez gördüğünüz problemlerin kuralını çözme gücünüze (<strong>Akıcı Zekâ</strong>) odaklanır. "
+            "Doğrudan klinik IQ değil, 0–100 arası standart puan ve yüzdelik dilim verir."
         ),
-        "short_desc": "Doğrudan Akıcı Zeka (Gf) ölçümü: 24 soru (3×3 Matris, Sayısal Örüntü, 3D Küp, Saf Mantık). Tam IQ vermez; Gf puanı ve yüzdelik dilim verir.",
+        "short_desc": "24 soruluk kapsamlı problem çözme testi: görsel matrisler, sayı tabloları, 3D küpler ve mantık soruları.",
         "duration_minutes": 25,
         "ceiling_iq": 145,
         "floor_iq": 65,
         "sd": 15,
         "rules": [
-            "Bu test doğrudan klinik IQ puanı VERMEZ; Akıcı Zeka (Gf) kapasitenizi 0–100 standart ölçek ve yüzdelik dilim olarak ölçer.",
-            "Tüm sorular Yapay Zeka Tarafından Hazırlanmıştır (Raven RAPM ve Cattell Culture Fair kurallarına göre).",
-            "Toplam 24 soru ve 25 dakika süre vardır. Puanlama 3PL-IRT zorluk ağırlıklı modelle yapılır.",
-            "Tahmini Tam Ölçek IQ (CCI) ölçümü için ana menüdeki 'Bileşik Bilişsel Endeks — CCI-4' testini seçebilirsiniz."
+            "Bu test doğrudan IQ değil, Akıcı Zeka (Gf) düzeyinizi 0–100 puan üzerinden ölçer.",
+            "Toplam 24 soru ve 25 dakika süre vardır. Zorluk kolaydan zora doğru kademeli artar.",
+            "Test bitiminde tüm soruların çözümlerini inceleyebilir ve sonuç belgenizi indirebilirsiniz."
         ],
         "questions": [
-            # --- MATRİS MUHAKEMESİ (6 Soru: b = -1.2 -> +2.4) ---
+            # --- GÖRSEL MATRİS & ÖRÜNTÜ (6 Soru) ---
             {
-                "id": "ai_m1",
-                "domain": "Matris Muhakemesi",
-                "difficulty_label": "Kolay",
-                "irt_a": 1.2, "irt_b": -1.2, "weight": 1.0,
-                "prompt": "3×3 matristeki örüntüyü inceleyin. Soru işareti (?) yerine hangi şekil gelmelidir?",
+                "id": "ai_m1", "domain": "Görsel Matris", "difficulty_label": "Kolay",
+                "irt_a": 1.2, "irt_b": -1.3, "weight": 1.0,
+                "prompt": "Her satırda şekil adedi soldan sağa artıyor. Soru işareti (?) yerine hangisi gelmelidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -291,21 +435,18 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"shape": "triangle", "fill": "solid", "color": "#f59e0b", "count": 3}},
-                    {"key": "B", "cell": {"shape": "triangle", "fill": "outline", "color": "#f59e0b", "count": 3}},
+                    {"key": "A", "cell": {"shape": "triangle", "fill": "outline", "color": "#f59e0b", "count": 3}},
+                    {"key": "B", "cell": {"shape": "triangle", "fill": "solid", "color": "#f59e0b", "count": 3}},
                     {"key": "C", "cell": {"shape": "triangle", "fill": "solid", "color": "#38bdf8", "count": 3}},
                     {"key": "D", "cell": {"shape": "square", "fill": "solid", "color": "#f59e0b", "count": 3}},
-                    {"key": "E", "cell": {"shape": "triangle", "fill": "solid", "color": "#f59e0b", "count": 2}},
-                    {"key": "F", "cell": {"shape": "circle", "fill": "solid", "color": "#f59e0b", "count": 3}},
                 ],
-                "answer": "A"
+                "answer": "B",
+                "explanation": "Son satır sarı dolu üçgenlerden oluşuyor ve sayı 1, 2, 3 şeklinde artıyor. Bu yüzden 3 adet sarı dolu üçgen gelmelidir."
             },
             {
-                "id": "ai_m2",
-                "domain": "Matris Muhakemesi",
-                "difficulty_label": "Kolay-Orta",
-                "irt_a": 1.3, "irt_b": -0.5, "weight": 1.2,
-                "prompt": "Her satır ve sütunda şekil ve dolgu kuralını bulun. (?) yerine hangisi gelmelidir?",
+                "id": "ai_m2", "domain": "Görsel Matris", "difficulty_label": "Kolay-Orta",
+                "irt_a": 1.3, "irt_b": -0.6, "weight": 1.2,
+                "prompt": "Her satır ve sütunda 3 farklı şekil ve 3 farklı dolgu (dolu, boş, çizgili) birer kez bulunuyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -322,20 +463,17 @@ TESTS = {
                 },
                 "options": [
                     {"key": "A", "cell": {"shape": "square", "fill": "outline", "color": "#38bdf8"}},
-                    {"key": "B", "cell": {"shape": "square", "fill": "solid", "color": "#38bdf8"}},
-                    {"key": "C", "cell": {"shape": "square", "fill": "striped", "color": "#38bdf8"}},
+                    {"key": "B", "cell": {"shape": "square", "fill": "striped", "color": "#38bdf8"}},
+                    {"key": "C", "cell": {"shape": "square", "fill": "solid", "color": "#38bdf8"}},
                     {"key": "D", "cell": {"shape": "circle", "fill": "solid", "color": "#38bdf8"}},
-                    {"key": "E", "cell": {"shape": "triangle", "fill": "solid", "color": "#38bdf8"}},
-                    {"key": "F", "cell": {"shape": "diamond", "fill": "solid", "color": "#38bdf8"}},
                 ],
-                "answer": "B"
+                "answer": "C",
+                "explanation": "Son satırda eksik şekil kare, eksik dolgu türü ise içi dolu olandır. Sonuç içi dolu mavi kare olur."
             },
             {
-                "id": "ai_m3",
-                "domain": "Matris Muhakemesi",
-                "difficulty_label": "Orta",
-                "irt_a": 1.35, "irt_b": 0.2, "weight": 1.5,
-                "prompt": "Okun dönüş açısı ve merkezdeki nokta sayısı hem satırda hem sütunda kural izler. (?) nedir?",
+                "id": "ai_m3", "domain": "Görsel Matris", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": 0.1, "weight": 1.5,
+                "prompt": "Okun yönü ve altındaki nokta sayısı hem sağa hem aşağı düzenli değişiyor. (?) yerine hangisi gelir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -353,19 +491,16 @@ TESTS = {
                 "options": [
                     {"key": "A", "cell": {"shape": "arrow", "rot": 90,  "color": "#a855f7", "dots": 5}},
                     {"key": "B", "cell": {"shape": "arrow", "rot": 0,   "color": "#a855f7", "dots": 4}},
-                    {"key": "C", "cell": {"shape": "arrow", "rot": 0,   "color": "#a855f7", "dots": 5}},
-                    {"key": "D", "cell": {"shape": "arrow", "rot": 270, "color": "#a855f7", "dots": 5}},
-                    {"key": "E", "cell": {"shape": "arrow", "rot": 0,   "color": "#10b981", "dots": 5}},
-                    {"key": "F", "cell": {"shape": "arrow", "rot": 180, "color": "#a855f7", "dots": 5}},
+                    {"key": "C", "cell": {"shape": "arrow", "rot": 270, "color": "#a855f7", "dots": 5}},
+                    {"key": "D", "cell": {"shape": "arrow", "rot": 0,   "color": "#a855f7", "dots": 5}},
                 ],
-                "answer": "C"
+                "answer": "D",
+                "explanation": "Son satır mor renkli; ok sola bakarken 90° saat yönünde dönünce yukarı bakar (0°) ve nokta sayısı 4'ten 5'e çıkar."
             },
             {
-                "id": "ai_m4",
-                "domain": "Matris Muhakemesi",
-                "difficulty_label": "Zor",
-                "irt_a": 1.45, "irt_b": 1.8, "weight": 2.0,
-                "prompt": "Her satırda ilk iki hücredeki çizgi parçaları üst üste binince yalnız ortak OLMAYANLAR (XOR) 3. hücrede kalır. (?) hangisidir?",
+                "id": "ai_m4", "domain": "Görsel Matris", "difficulty_label": "Zor",
+                "irt_a": 1.45, "irt_b": 0.9, "weight": 1.9,
+                "prompt": "Her satırda ilk iki kutunun çizgileri birleşiyor; ikisinde birden olan ortak çizgiler siliniyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -385,17 +520,14 @@ TESTS = {
                     {"key": "B", "cell": {"segments": ["top", "left", "crossH"], "color": "#10b981"}},
                     {"key": "C", "cell": {"segments": ["right", "diag1", "crossH"], "color": "#10b981"}},
                     {"key": "D", "cell": {"segments": ["top", "right", "diag1"], "color": "#10b981"}},
-                    {"key": "E", "cell": {"segments": ["bottom", "right", "crossH"], "color": "#10b981"}},
-                    {"key": "F", "cell": {"segments": ["top", "bottom", "right", "crossH"], "color": "#10b981"}},
                 ],
-                "answer": "A"
+                "answer": "A",
+                "explanation": "Son satırda alt kenar ve köşegen her iki kutuda da olduğu için birbirini götürür. Geriye üst kenar, sağ kenar ve orta yatay çizgi kalır."
             },
             {
-                "id": "ai_m5",
-                "domain": "Matris Muhakemesi",
-                "difficulty_label": "Zor",
-                "irt_a": 1.5, "irt_b": 1.6, "weight": 2.4,
-                "prompt": "İç ve dış şekillerin her satırda yer değiştirme ve renk kuralını çözün. (?) yerine hangisi gelmelidir?",
+                "id": "ai_m5", "domain": "Görsel Matris", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.4, "weight": 2.3,
+                "prompt": "Her satırda içteki şekil bir sonraki kutunun dış şekli oluyor. Aynı kural renkler için de geçerli. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -412,20 +544,17 @@ TESTS = {
                 },
                 "options": [
                     {"key": "A", "cell": {"shape": "square",   "fill": "outline", "color": "#a855f7", "inner": "triangle", "innerColor": "#38bdf8"}},
-                    {"key": "B", "cell": {"shape": "square",   "fill": "outline", "color": "#a855f7", "inner": "triangle", "innerColor": "#f59e0b"}},
-                    {"key": "C", "cell": {"shape": "square",   "fill": "outline", "color": "#f59e0b", "inner": "triangle", "innerColor": "#a855f7"}},
+                    {"key": "B", "cell": {"shape": "square",   "fill": "outline", "color": "#f59e0b", "inner": "triangle", "innerColor": "#a855f7"}},
+                    {"key": "C", "cell": {"shape": "square",   "fill": "outline", "color": "#a855f7", "inner": "triangle", "innerColor": "#f59e0b"}},
                     {"key": "D", "cell": {"shape": "triangle", "fill": "outline", "color": "#a855f7", "inner": "square",   "innerColor": "#f59e0b"}},
-                    {"key": "E", "cell": {"shape": "square",   "fill": "outline", "color": "#38bdf8", "inner": "triangle", "innerColor": "#f59e0b"}},
-                    {"key": "F", "cell": {"shape": "circle",   "fill": "outline", "color": "#a855f7", "inner": "triangle", "innerColor": "#f59e0b"}},
                 ],
-                "answer": "B"
+                "answer": "C",
+                "explanation": "Son satırın 2. kutusunda içeride mor kare var, o halde 3. kutunun dışı mor kare olur. İlk kutunun dışındaki sarı üçgen de 3. kutunun içine geçer."
             },
             {
-                "id": "ai_m6",
-                "domain": "Matris Muhakemesi",
-                "difficulty_label": "Çok Zor (Tavan)",
-                "irt_a": 1.6, "irt_b": 2.3, "weight": 3.0,
-                "prompt": "3×3 ızgaradaki renkli karelerin her satırda izlediği kaydırma kuralını çözün. (?) hangisidir?",
+                "id": "ai_m6", "domain": "Görsel Matris", "difficulty_label": "Çok Zor",
+                "irt_a": 1.6, "irt_b": 1.9, "weight": 2.8,
+                "prompt": "3×3 ızgaradaki mavi kareler sağa geçerken her satırda 1 adım sağa kayıyor (en sağdaki en sola dönüyor). (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -441,22 +570,19 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"grid3": [0,0,1, 0,0,1, 1,0,0], "color": "#38bdf8"}},
-                    {"key": "B", "cell": {"grid3": [0,0,1, 1,0,0, 1,0,0], "color": "#38bdf8"}},
-                    {"key": "C", "cell": {"grid3": [1,0,0, 0,0,1, 0,0,1], "color": "#38bdf8"}},
-                    {"key": "D", "cell": {"grid3": [0,0,1, 0,1,0, 1,0,0], "color": "#38bdf8"}},
-                    {"key": "E", "cell": {"grid3": [0,1,0, 0,0,1, 1,0,0], "color": "#38bdf8"}},
-                    {"key": "F", "cell": {"grid3": [0,0,1, 0,0,1, 0,1,0], "color": "#38bdf8"}},
+                    {"key": "A", "cell": {"grid3": [0,0,1, 1,0,0, 1,0,0], "color": "#38bdf8"}},
+                    {"key": "B", "cell": {"grid3": [1,0,0, 0,0,1, 0,0,1], "color": "#38bdf8"}},
+                    {"key": "C", "cell": {"grid3": [0,0,1, 0,1,0, 1,0,0], "color": "#38bdf8"}},
+                    {"key": "D", "cell": {"grid3": [0,0,1, 0,0,1, 1,0,0], "color": "#38bdf8"}},
                 ],
-                "answer": "A"
+                "answer": "D",
+                "explanation": "Son satırın 2. kutusunda üst iki sıradaki ortadaki kareler 1 adım sağa kayarak sağ sütuna geçer; alttaki sağ köşedeki kare ise başa dönerek sol alt köşeye gelir."
             },
 
-            # --- SAYISAL VE HARF ÖRÜNTÜLERİ (6 Soru) ---
+            # --- SAYISAL ÖRÜNTÜ & SAYI TABLOSU (6 Soru) ---
             {
-                "id": "ai_n1",
-                "domain": "Sayısal Örüntüler",
-                "difficulty_label": "Kolay",
-                "irt_a": 1.2, "irt_b": -1.1, "weight": 1.0,
+                "id": "ai_n1", "domain": "Sayısal Örüntüler", "difficulty_label": "Kolay",
+                "irt_a": 1.2, "irt_b": -1.2, "weight": 1.0,
                 "prompt": "Aşağıdaki sayı dizisinde soru işareti (?) yerine hangi sayı gelmelidir?\n\n3,  7,  13,  21,  31,  ?",
                 "visual": {"type": "none"},
                 "options": [
@@ -464,294 +590,254 @@ TESTS = {
                     {"key": "B", "text": "43"},
                     {"key": "C", "text": "45"},
                     {"key": "D", "text": "39"},
-                    {"key": "E", "text": "47"},
                 ],
-                "answer": "B"  # +4, +6, +8, +10, +12 -> 31+12=43
+                "answer": "B",
+                "explanation": "Sayılar arasındaki artış sırayla +4, +6, +8, +10 şeklinde ikişer artıyor. Sıradaki artış +12 olacağından 31 + 12 = 43 olur."
             },
             {
-                "id": "ai_n2",
-                "domain": "Sayısal Örüntüler",
-                "difficulty_label": "Kolay-Orta",
-                "irt_a": 1.25, "irt_b": -0.4, "weight": 1.2,
-                "prompt": "İki iç içe geçmiş kuralı çözün. (?) yerine ne gelmelidir?\n\n2,  5,  4,  10,  8,  15,  16,  ?",
+                "id": "ai_n2", "domain": "Sayısal Örüntüler", "difficulty_label": "Kolay-Orta",
+                "irt_a": 1.25, "irt_b": -0.5, "weight": 1.2,
+                "prompt": "Bu dizide iki ayrı kural bir atlayarak ilerliyor. (?) yerine hangi sayı gelmelidir?\n\n2,  5,  4,  10,  8,  15,  16,  ?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "18"},
-                    {"key": "B", "text": "20"},
+                    {"key": "A", "text": "20"},
+                    {"key": "B", "text": "18"},
                     {"key": "C", "text": "24"},
                     {"key": "D", "text": "32"},
-                    {"key": "E", "text": "25"},
                 ],
-                "answer": "B"  # Odd pos: 2,4,8,16 (*2); Even pos: 5,10,15,20 (+5)
+                "answer": "A",
+                "explanation": "1., 3., 5., 7. sayılar 2 katına çıkıyor (2, 4, 8, 16). 2., 4., 6., 8. sayılar ise 5'er artıyor (5, 10, 15, 20)."
             },
             {
-                "id": "ai_n3",
-                "domain": "Sayısal Örüntüler",
-                "difficulty_label": "Orta",
-                "irt_a": 1.35, "irt_b": 0.3, "weight": 1.5,
-                "prompt": "İngiliz alfabesi (26 harf: A=1 ... Z=26) düzenine göre (?) yerine hangi harf gelmelidir?\n\nC,  F,  J,  O,  ?",
-                "visual": {"type": "none"},
+                "id": "ai_n3", "domain": "Sayısal Örüntüler", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": 0.15, "weight": 1.5,
+                "prompt": "Tablodaki her satırda sayılar aynı kuralla hesaplanmıştır. Soru işareti (?) yerine hangi sayı gelmelidir?",
+                "visual": {
+                    "type": "numgrid",
+                    "cells": ["4", "3", "14", "6", "5", "22", "7", "4", "?"]
+                },
                 "options": [
-                    {"key": "A", "text": "T"},
-                    {"key": "B", "text": "U"},
-                    {"key": "C", "text": "V"},
-                    {"key": "D", "text": "S"},
-                    {"key": "E", "text": "W"},
+                    {"key": "A", "text": "20"},
+                    {"key": "B", "text": "24"},
+                    {"key": "C", "text": "22"},
+                    {"key": "D", "text": "26"},
                 ],
-                "answer": "B"  # C(3)+3=F(6)+4=J(10)+5=O(15)+6=U(21)
+                "answer": "C",
+                "explanation": "Her satırda ilk iki sayının toplamı 2 ile çarpılıyor: (4+3)×2 = 14, (6+5)×2 = 22. Son satırda (7+4)×2 = 22 olur."
             },
             {
-                "id": "ai_n4",
-                "domain": "Sayısal Örüntüler",
-                "difficulty_label": "Zor",
-                "irt_a": 1.4, "irt_b": 1.1, "weight": 2.0,
-                "prompt": "Dizideki kuralı bulun. (?) yerine hangi sayı gelmelidir?\n\n2,  6,  14,  30,  62,  ?",
+                "id": "ai_n4", "domain": "Sayısal Örüntüler", "difficulty_label": "Zor",
+                "irt_a": 1.4, "irt_b": 0.85, "weight": 1.9,
+                "prompt": "Sayı dizisindeki kuralı bulun. (?) yerine hangi sayı gelmelidir?\n\n2,  6,  14,  30,  62,  ?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "124"},
-                    {"key": "B", "text": "126"},
-                    {"key": "C", "text": "128"},
-                    {"key": "D", "text": "122"},
-                    {"key": "E", "text": "130"},
+                    {"key": "B", "text": "128"},
+                    {"key": "C", "text": "122"},
+                    {"key": "D", "text": "126"},
                 ],
-                "answer": "B"  # x*2 + 2 -> 62*2+2 = 126
+                "answer": "D",
+                "explanation": "Her sayı 2 ile çarpılıp 2 ekleniyor (veya artışlar +4, +8, +16, +32, +64). 62 × 2 + 2 = 126."
             },
             {
-                "id": "ai_n5",
-                "domain": "Sayısal Örüntüler",
-                "difficulty_label": "Zor",
-                "irt_a": 1.5, "irt_b": 1.7, "weight": 2.4,
-                "prompt": "Aşağıdaki dizide soru işareti (?) yerine hangi sayı gelmelidir?\n\n1,  2,  6,  15,  31,  56,  ?",
+                "id": "ai_n5", "domain": "Sayısal Örüntüler", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.4, "weight": 2.3,
+                "prompt": "Sayı dizisinde soru işareti (?) yerine hangi sayı gelmelidir?\n\n1,  2,  6,  15,  31,  56,  ?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "81"},
                     {"key": "B", "text": "90"},
                     {"key": "C", "text": "92"},
                     {"key": "D", "text": "96"},
-                    {"key": "E", "text": "88"},
                 ],
-                "answer": "C"  # +1^2, +2^2, +3^2, +4^2, +5^2, +6^2 -> 56+36 = 92
+                "answer": "C",
+                "explanation": "Sayılar arasındaki farklar tam kare sayılardır: +1 (1²), +4 (2²), +9 (3²), +16 (4²), +25 (5²). Sıradaki fark +36 (6²) olduğu için 56 + 36 = 92 olur."
             },
             {
-                "id": "ai_n6",
-                "domain": "Sayısal Örüntüler",
-                "difficulty_label": "Çok Zor (Tavan)",
-                "irt_a": 1.6, "irt_b": 2.4, "weight": 3.0,
-                "prompt": "Aşağıdaki dizide soru işareti (?) yerine hangi sayı gelmelidir?\n\n0,  6,  24,  60,  120,  ?",
+                "id": "ai_n6", "domain": "Sayısal Örüntüler", "difficulty_label": "Çok Zor",
+                "irt_a": 1.6, "irt_b": 1.9, "weight": 2.8,
+                "prompt": "Sayı dizisinde soru işareti (?) yerine hangi sayı gelmelidir?\n\n0,  6,  24,  60,  120,  ?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "180"},
-                    {"key": "B", "text": "210"},
+                    {"key": "A", "text": "210"},
+                    {"key": "B", "text": "180"},
                     {"key": "C", "text": "216"},
                     {"key": "D", "text": "240"},
-                    {"key": "E", "text": "196"},
                 ],
-                "answer": "B"  # n^3 - n for n=1,2,3,4,5,6 -> 6^3 - 6 = 216 - 6 = 210
+                "answer": "A",
+                "explanation": "Her terim n³ − n kuralıyla üretiliyor: 1³−1=0, 2³−2=6, 3³−3=24, 4³−4=60, 5³−5=120. Sıradaki 6³ − 6 = 216 − 6 = 210 olur."
             },
 
             # --- 3D UZAMSAL DÖNDÜRME (6 Soru) ---
             {
-                "id": "ai_s1",
-                "domain": "3D Uzamsal Döndürme",
-                "difficulty_label": "Kolay",
-                "irt_a": 1.2, "irt_b": -0.9, "weight": 1.0,
-                "prompt": "Referans küpün 6 yüzünde birbirinden farklı semboller vardır. Aşağıdaki küplerden hangisi referans küpün döndürülmüş hali OLABİLİR?",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "circle", "left": "square", "right": "triangle"}
-                },
+                "id": "ai_s1", "domain": "3D Uzamsal", "difficulty_label": "Kolay",
+                "irt_a": 1.2, "irt_b": -1.0, "weight": 1.0,
+                "prompt": "Üstteki küpün 6 yüzünde farklı semboller var. Bu küp çevrildiğinde hangisi AYNI küp olabilir?",
+                "visual": {"type": "cube3d", "ref": {"top": "circle", "left": "square", "right": "triangle"}},
                 "options": [
                     {"key": "A", "cube": {"top": "circle", "left": "triangle", "right": "square"}},
                     {"key": "B", "cube": {"top": "square", "left": "triangle", "right": "circle"}},
                     {"key": "C", "cube": {"top": "triangle", "left": "square", "right": "circle"}},
-                    {"key": "D", "cube": {"top": "circle", "left": "circle", "right": "triangle"}},
-                    {"key": "E", "cube": {"top": "square", "left": "circle", "right": "triangle"}},
+                    {"key": "D", "cube": {"top": "square", "left": "circle", "right": "triangle"}},
                 ],
-                "answer": "B"  # Cyclic orientation around vertex (top->right->left): (circle->triangle->square). Option B: (square->circle->triangle) is same cyclic order!
+                "answer": "B",
+                "explanation": "Üst → sağ → sol sırası saat yönünde 'Daire → Üçgen → Kare' şeklindedir. Aynı döngüyü koruyan seçenek 'Üst: Kare, Sağ: Daire, Sol: Üçgen' (B) olur."
             },
             {
-                "id": "ai_s2",
-                "domain": "3D Uzamsal Döndürme",
-                "difficulty_label": "Kolay-Orta",
-                "irt_a": 1.3, "irt_b": -0.2, "weight": 1.3,
-                "prompt": "Referans küpün köşesindeki 3 yüz saat yönünde incelendiğinde, aşağıdakilerden hangisi aynı küpün döndürülmüş halidir?",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "ring", "left": "triangle", "right": "hex"}
-                },
+                "id": "ai_s2", "domain": "3D Uzamsal", "difficulty_label": "Kolay-Orta",
+                "irt_a": 1.3, "irt_b": -0.3, "weight": 1.3,
+                "prompt": "Aşağıdakilerden hangisi üstteki küpün döndürülmüş halidir?",
+                "visual": {"type": "cube3d", "ref": {"top": "ring", "left": "triangle", "right": "hex"}},
                 "options": [
-                    {"key": "A", "cube": {"top": "hex", "left": "ring", "right": "triangle"}},
-                    {"key": "B", "cube": {"top": "hex", "left": "triangle", "right": "ring"}},
-                    {"key": "C", "cube": {"top": "triangle", "left": "ring", "right": "hex"}},
+                    {"key": "A", "cube": {"top": "hex", "left": "triangle", "right": "ring"}},
+                    {"key": "B", "cube": {"top": "triangle", "left": "ring", "right": "hex"}},
+                    {"key": "C", "cube": {"top": "hex", "left": "ring", "right": "triangle"}},
                     {"key": "D", "cube": {"top": "ring", "left": "hex", "right": "triangle"}},
-                    {"key": "E", "cube": {"top": "triangle", "left": "hex", "right": "triangle"}},
                 ],
-                "answer": "A"
+                "answer": "C",
+                "explanation": "Saat yönünde (üst → sağ → sol) sıralama 'Halka → Altıgen → Üçgen'dir. C seçeneğinde 'Altıgen → Üçgen → Halka' aynı sırayı korur."
             },
             {
-                "id": "ai_s3",
-                "domain": "3D Uzamsal Döndürme",
-                "difficulty_label": "Orta",
-                "irt_a": 1.35, "irt_b": 0.4, "weight": 1.6,
-                "prompt": "Referans küp saat yönünde veya eksenlerde döndürülüyor. Hangisi referans küple kesinlikle AYNI küptür? (Hiçbir yüz tekrar etmez.)",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "hex", "left": "dot3", "right": "ring"}
-                },
+                "id": "ai_s3", "domain": "3D Uzamsal", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": 0.3, "weight": 1.6,
+                "prompt": "Tüm yüzleri farklı olan üstteki küp döndürüldüğünde hangisi kesinlikle AYNI küptür?",
+                "visual": {"type": "cube3d", "ref": {"top": "hex", "left": "dot3", "right": "ring"}},
                 "options": [
                     {"key": "A", "cube": {"top": "ring", "left": "dot3", "right": "hex"}},
-                    {"key": "B", "cube": {"top": "dot3", "left": "ring", "right": "hex"}},
-                    {"key": "C", "cube": {"top": "hex", "left": "ring", "right": "dot3"}},
-                    {"key": "D", "cube": {"top": "ring", "left": "hex", "right": "ring"}},
-                    {"key": "E", "cube": {"top": "dot3", "left": "hex", "right": "ring"}},
+                    {"key": "B", "cube": {"top": "hex", "left": "ring", "right": "dot3"}},
+                    {"key": "C", "cube": {"top": "dot3", "left": "hex", "right": "ring"}},
+                    {"key": "D", "cube": {"top": "dot3", "left": "ring", "right": "hex"}},
                 ],
-                "answer": "B"
+                "answer": "D",
+                "explanation": "Saat yönü döngüsü 'Altıgen → Halka → 3 Nokta'dır. D seçeneği '3 Nokta → Altıgen → Halka' ile aynı köşe düzenini verir."
             },
             {
-                "id": "ai_s4",
-                "domain": "3D Uzamsal Döndürme",
-                "difficulty_label": "Zor",
-                "irt_a": 1.45, "irt_b": 1.8, "weight": 2.0,
-                "prompt": "Bir küpün karşılıklı yüzleri: (1 ↔ 6), (2 ↔ 5), (3 ↔ 4). Üstte 1, solda 2, sağda 3 görünüyorsa; bu küp döndürüldüğünde aşağıdakilerden hangisi ASLA görünemez?",
+                "id": "ai_s4", "domain": "3D Uzamsal", "difficulty_label": "Zor",
+                "irt_a": 1.45, "irt_b": 1.0, "weight": 2.0,
+                "prompt": "Bir zarın karşılıklı yüzleri (1–6), (2–5) ve (3–4)'tür. Üstte 1, solda 2, sağda 3 görünüyorsa bu zar çevrildiğinde hangisi ASLA görünemez?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "Üstte 6, solda 3, sağda 2"},
-                    {"key": "B", "text": "Üstte 2, solda 3, sağda 1"},
-                    {"key": "C", "text": "Üstte 5, solda 1, sağda 3"},
+                    {"key": "A", "text": "Üstte 4, solda 2, sağda 6"},
+                    {"key": "B", "text": "Üstte 6, solda 3, sağda 2"},
+                    {"key": "C", "text": "Üstte 2, solda 3, sağda 1"},
                     {"key": "D", "text": "Üstte 3, solda 1, sağda 2"},
-                    {"key": "E", "text": "Üstte 4, solda 2, sağda 6"},
                 ],
-                "answer": "E"
+                "answer": "A",
+                "explanation": "1-2-3 köşesi (üst=1, sol=2, sağ=3) sabit bir yönelime sahiptir. Zar çevrilerek 4 üste ve 2 sola getirildiğinde sağ yüz 1 olmalıdır, 6 değil; bu yüzden A görünemez."
             },
             {
-                "id": "ai_s5",
-                "domain": "3D Uzamsal Döndürme",
-                "difficulty_label": "Zor",
-                "irt_a": 1.5, "irt_b": 1.7, "weight": 2.4,
-                "prompt": "3×3×3 boyutunda (27 birim küpten oluşan) büyük bir küpün tüm dış yüzeyi maviye boyanıyor ve ardından 27 birim küpe ayrılıyor. Tam olarak 2 yüzü mavi boyalı kaç birim küp vardır?",
+                "id": "ai_s5", "domain": "3D Uzamsal", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.45, "weight": 2.3,
+                "prompt": "3×3×3 boyutunda (27 küçük küplük) bir küpün tüm dış yüzeyi maviye boyanıp küçük küplere ayrılıyor. Tam olarak 2 yüzü mavi olan kaç küçük küp vardır?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "6"},
                     {"key": "B", "text": "8"},
                     {"key": "C", "text": "12"},
                     {"key": "D", "text": "16"},
-                    {"key": "E", "text": "18"},
                 ],
-                "answer": "C"  # 12 edges * (3-2) = 12
+                "answer": "C",
+                "explanation": "Köşelerdeki 8 küpün 3 yüzü boyalıdır. Yalnızca 2 yüzü boyalı olanlar 12 kenarın ortasındaki küplerdir; her kenarda 1 tane olduğundan toplam 12 tanedir."
             },
             {
-                "id": "ai_s6",
-                "domain": "3D Uzamsal Döndürme",
-                "difficulty_label": "Çok Zor (Tavan)",
-                "irt_a": 1.6, "irt_b": 2.3, "weight": 3.0,
-                "prompt": "4×4×4 boyutunda (64 birim küplük) bir küpün sadece 4 yan yüzü boyanıyor (alt ve üst yüzler BOYANMIYOR). Küp 64 birim küpe ayrıldığında, HİÇ boyanmamış kaç birim küp kalır?",
+                "id": "ai_s6", "domain": "3D Uzamsal", "difficulty_label": "Çok Zor",
+                "irt_a": 1.6, "irt_b": 1.9, "weight": 2.8,
+                "prompt": "4×4×4 boyutunda (64 küçük küplük) bir küpün sadece 4 yan yüzeyi boyanıyor (alt ve üst yüzler BOYANMIYOR). Parçalandığında HİÇ boyanmamış kaç küçük küp çıkar?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "8"},
-                    {"key": "B", "text": "12"},
-                    {"key": "C", "text": "16"},
+                    {"key": "B", "text": "16"},
+                    {"key": "C", "text": "12"},
                     {"key": "D", "text": "24"},
-                    {"key": "E", "text": "32"},
                 ],
-                "answer": "C"  # Inner 2x2 column runs all 4 layers tall -> 2 * 2 * 4 = 16!
+                "answer": "B",
+                "explanation": "Her katmanda dış çerçeve boyanır, ortadaki 2×2 = 4 küp boyasız kalır. Alt ve üst yüzler boyanmadığı için 4 katmanın tamamında bu 4'er küp boyasızdır: 4 × 4 = 16."
             },
 
-            # --- SÖZEL VE MANTIKSAL ÇIKARIM (6 Soru) ---
+            # --- SÖZEL & GÜNLÜK MANTIK (6 Soru - CCI-4 ile çakışmasız!) ---
             {
-                "id": "ai_v1",
-                "domain": "Sözel ve Mantıksal Çıkarım",
-                "difficulty_label": "Kolay",
-                "irt_a": 1.2, "irt_b": -1.0, "weight": 1.0,
-                "prompt": "Tüm K'ler L'dir. Hiçbir L, M değildir.\nBu iki öncülden kesin olarak hangisi çıkarılabilir?",
-                "visual": {"type": "none"},
-                "options": [
-                    {"key": "A", "text": "Bazı K'ler M'dir."},
-                    {"key": "B", "text": "Hiçbir K, M değildir."},
-                    {"key": "C", "text": "Tüm L'ler K'dir."},
-                    {"key": "D", "text": "Bazı M'ler L'dir."},
-                    {"key": "E", "text": "Hiçbiri kesin olarak çıkarılamaz."},
-                ],
-                "answer": "B"
-            },
-            {
-                "id": "ai_v2",
-                "domain": "Sözel ve Mantıksal Çıkarım",
-                "difficulty_label": "Kolay-Orta",
-                "irt_a": 1.3, "irt_b": -0.3, "weight": 1.2,
+                "id": "ai_v1", "domain": "Mantıksal Çıkarım", "difficulty_label": "Kolay",
+                "irt_a": 1.2, "irt_b": -1.1, "weight": 1.0,
                 "prompt": "Ali, Burak'tan uzun; Can, Deniz'den kısa; Burak ise Deniz'den uzundur.\nBu dört kişiden en kısa olanı kimdir?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "Ali"},
                     {"key": "B", "text": "Burak"},
-                    {"key": "C", "text": "Can"},
-                    {"key": "D", "text": "Deniz"},
-                    {"key": "E", "text": "Kesin belirlenemez"},
+                    {"key": "C", "text": "Deniz"},
+                    {"key": "D", "text": "Can"},
                 ],
-                "answer": "C"  # Ali > Burak > Deniz > Can
+                "answer": "D",
+                "explanation": "Uzundan kısaya sıralama: Ali > Burak > Deniz > Can. En kısa olan Can'dır."
             },
             {
-                "id": "ai_v3",
-                "domain": "Sözel ve Mantıksal Çıkarım",
-                "difficulty_label": "Orta",
-                "irt_a": 1.35, "irt_b": 0.4, "weight": 1.5,
-                "prompt": "\"Eğer yağmur yağarsa sokaklar ıslanır.\" önermesi doğru kabul edildiğinde, aşağıdakilerden hangisi mantıksal olarak KESİN doğrudur?",
+                "id": "ai_v2", "domain": "Mantıksal Çıkarım", "difficulty_label": "Kolay-Orta",
+                "irt_a": 1.3, "irt_b": -0.4, "weight": 1.2,
+                "prompt": "Bir çantanın fiyatı bir cüzdanın fiyatının 3 katıdır. İkisi birlikte 480 TL tutuyorsa cüzdan kaç TL'dir?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "Sokaklar ıslaksa kesinlikle yağmur yağmıştır."},
-                    {"key": "B", "text": "Yağmur yağmazsa sokaklar ıslanmaz."},
-                    {"key": "C", "text": "Sokaklar ıslanmadıysa yağmur yağmamıştır."},
-                    {"key": "D", "text": "Sokaklar kuruysa yağmur yağıyor olabilir."},
-                    {"key": "E", "text": "Yağmur yağdığında bazı sokaklar kuru kalır."},
+                    {"key": "A", "text": "120 TL"},
+                    {"key": "B", "text": "160 TL"},
+                    {"key": "C", "text": "90 TL"},
+                    {"key": "D", "text": "140 TL"},
                 ],
-                "answer": "C"  # Contrapositive: ~Q -> ~P
+                "answer": "A",
+                "explanation": "Cüzdana 1 kat dersek çanta 3 kat olur; toplam 4 kat = 480 TL. 480 ÷ 4 = 120 TL."
             },
             {
-                "id": "ai_v4",
-                "domain": "Sözel ve Mantıksal Çıkarım",
-                "difficulty_label": "Zor",
-                "irt_a": 1.45, "irt_b": 1.1, "weight": 2.0,
-                "prompt": "Bir odada 3 kutu var: Altın, Gümüş, Bronz. Sadece BİRİNDE ödül var. Kutuların üzerindeki 3 ifadeden YALNIZCA BİRİ doğrudur:\n• Altın: \"Ödül bu kutuda.\"\n• Gümüş: \"Ödül bu kutuda değil.\"\n• Bronz: \"Ödül Altın kutuda değil.\"\nÖdül hangi kutudadır?",
+                "id": "ai_v3", "domain": "Mantıksal Çıkarım", "difficulty_label": "Orta",
+                "irt_a": 1.35, "irt_b": 0.2, "weight": 1.5,
+                "prompt": "\"Yağmur yağarsa sokaklar ıslanır.\" cümlesi kesin doğruysa aşağıdakilerden hangisi kesin doğrudur?",
+                "visual": {"type": "none"},
+                "options": [
+                    {"key": "A", "text": "Sokaklar ıslaksa kesin yağmur yağmıştır."},
+                    {"key": "B", "text": "Yağmur yağmazsa sokaklar hiç ıslanmaz."},
+                    {"key": "C", "text": "Sokaklar kuruysa yağmur yağmamıştır."},
+                    {"key": "D", "text": "Sokaklar kuruysa yağmur yağıyor olabilir."},
+                ],
+                "answer": "C",
+                "explanation": "Yağmur yağsaydı sokaklar mutlaka ıslanacaktı. Sokaklar kuru olduğuna göre yağmur yağmamıştır."
+            },
+            {
+                "id": "ai_v4", "domain": "Mantıksal Çıkarım", "difficulty_label": "Zor",
+                "irt_a": 1.45, "irt_b": 0.9, "weight": 1.9,
+                "prompt": "Üç kutudan (Altın, Gümüş, Bronz) sadece BİRİNDE ödül var. Kutulardaki şu 3 nottan YALNIZCA BİRİ doğru:\n• Altın: \"Ödül bende.\"\n• Gümüş: \"Ödül bende değil.\"\n• Bronz: \"Ödül Altın kutuda değil.\"\nÖdül hangi kutudadır?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "Altın"},
                     {"key": "B", "text": "Gümüş"},
                     {"key": "C", "text": "Bronz"},
-                    {"key": "D", "text": "Altın veya Bronz"},
-                    {"key": "E", "text": "Çelişki vardır, çözülemez"},
+                    {"key": "D", "text": "Belirlenemez"},
                 ],
-                "answer": "B"  # If Gümüş: Altın(F), Gümüş(F), Bronz(T) -> exactly 1 true!
+                "answer": "B",
+                "explanation": "Ödül Gümüş kutudaysa: Altın yanlış, Gümüş yanlış, sadece Bronz ('Altında değil') doğru olur. Tam 1 doğru şartını sağlayan tek durum budur."
             },
             {
-                "id": "ai_v5",
-                "domain": "Sözel ve Mantıksal Çıkarım",
-                "difficulty_label": "Zor",
-                "irt_a": 1.5, "irt_b": 1.7, "weight": 2.4,
-                "prompt": "Beş kişi (A, B, C, D, E) bir yarışta farklı dereceler alıyor:\n• A, hem B'den hem de E'den önce bitirdi.\n• D, E'nin hemen arkasında bitirdi.\n• C, B'den sonra bitirdi.\nBu bilgilere göre 1. (birinci) olan kimdir?",
+                "id": "ai_v5", "domain": "Mantıksal Çıkarım", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.4, "weight": 2.3,
+                "prompt": "Beş koşucu (A, B, C, D, E) yarışı farklı sıralarda bitiriyor:\n• A, hem B'den hem E'den önce bitirdi.\n• D, E'nin hemen arkasında bitirdi.\n• C, B'den sonra bitirdi.\nYarışı 1. (birinci) bitiren kimdir?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "A"},
-                    {"key": "B", "text": "B"},
-                    {"key": "C", "text": "C"},
-                    {"key": "D", "text": "D"},
-                    {"key": "E", "text": "E"},
+                    {"key": "A", "text": "B"},
+                    {"key": "B", "text": "C"},
+                    {"key": "C", "text": "A"},
+                    {"key": "D", "text": "E"},
                 ],
-                "answer": "A"  # Wait: "A, B'den önce ama C'den sonra bitirmedi" -> Let's make the wording 100% crisp and unambiguous!
+                "answer": "C",
+                "explanation": "B ve E, A'dan sonra; D, E'den sonra; C, B'den sonra bitirmiştir. Yani B, C, D ve E'nin tamamı A'dan sonra geldiğine göre 1. kesinlikle A'dır."
             },
             {
-                "id": "ai_v6",
-                "domain": "Sözel ve Mantıksal Çıkarım",
-                "difficulty_label": "Çok Zor (Tavan)",
-                "irt_a": 1.6, "irt_b": 2.4, "weight": 3.0,
-                "prompt": "Bir adada Şövalyeler hep doğru, Yalancılar hep yalan söyler. X ve Y ile karşılaştınız.\nX şöyle der: \"İkimizden en az biri Yalancıdır.\"\nBu durumda X ve Y'nin kimlikleri kesin olarak nedir?",
+                "id": "ai_v6", "domain": "Mantıksal Çıkarım", "difficulty_label": "Çok Zor",
+                "irt_a": 1.6, "irt_b": 1.9, "weight": 2.8,
+                "prompt": "Bir satranç turnuvasında 6 kişi var ve herkes diğer herkesle tam 1 kez maç yapıyor. Turnuvada toplam kaç maç oynanır?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "X Şövalye, Y Şövalye"},
-                    {"key": "B", "text": "X Şövalye, Y Yalancı"},
-                    {"key": "C", "text": "X Yalancı, Y Şövalye"},
-                    {"key": "D", "text": "X Yalancı, Y Yalancı"},
-                    {"key": "E", "text": "Kesin olarak belirlenemez"},
+                    {"key": "A", "text": "12"},
+                    {"key": "B", "text": "18"},
+                    {"key": "C", "text": "30"},
+                    {"key": "D", "text": "15"},
                 ],
-                "answer": "B"  # If X were Knave, "at least one is knave" would be TRUE -> contradiction. So X is Knight, statement is true, hence Y must be Knave.
+                "answer": "D",
+                "explanation": "Her kişi diğer 5 kişiyle oynar (6 × 5 = 30), ancak her maç 2 kişi arasında olduğundan aynı maçı iki kez saymamak için 2'ye böleriz: 30 ÷ 2 = 15 maç."
             },
         ]
     },
@@ -759,32 +845,29 @@ TESTS = {
     "icar-16": {
         "id": "icar-16",
         "is_full_iq": False,
-        "badge": "AÇIK KAYNAK AKADEMİK · g-FAKTÖRÜ",
-        "title": "ICAR-16 — International Cognitive Ability Resource",
-        "institution": "Northwestern University / SAPA Project (Condon & Revelle, 2014 — Public Domain)",
-        "metric_name": "g-Faktörü / Genel Bilişsel Yetenek (0–100)",
+        "badge": "AKADEMİK · 16 SORU",
+        "title": "ICAR-16 — Genel Bilişsel Yetenek",
+        "institution": "Northwestern Üniversitesi / SAPA Açık Kaynak Mimarisi",
+        "metric_name": "Genel Yetenek (g) Skoru (0–100)",
         "what_it_measures": (
-            "Northwestern Üniversitesi tarafından geliştirilen bu açık kaynak test doğrudan klinik IQ vermez; <strong>Genel Bilişsel Yeteneği (g-Faktörü)</strong> ölçer.<br/>"
-            "<strong>g-Faktörü nedir?</strong> Farklı zihinsel görevlerin (şekil analizi, sayısal örüntü, sözel mantık, 3D düşünme) tamamının arkasındaki ortak 'genel zihinsel işlem gücüdür'. "
-            "Klinik IQ testleriyle çok yüksek korelasyon gösterir ve dünya genelindeki psikoloji araştırmalarında standart araç olarak kullanılır."
+            "Matris, sayı-harf dizisi, günlük mantık ve 3D döndürme alanlarından 4'er soru sorarak genel problem çözme gücünüzü (<strong>g-Faktörü</strong>) 0–100 ölçeğinde ölçer."
         ),
-        "short_desc": "Northwestern Univ. kamu malı genel bilişsel yetenek (g-faktörü) testi. Doğrudan IQ vermez; g-faktörü skoru ve yüzdelik dilim verir.",
+        "short_desc": "4 farklı alandan 4'er soru (toplam 16 soru). Dengeli ve hızlı genel bilişsel yetenek taraması.",
         "duration_minutes": 20,
         "ceiling_iq": 138,
         "floor_iq": 68,
         "sd": 15,
         "rules": [
-            "ICAR-16, Northwestern Üniversitesi araştırmacıları (Condon & Revelle, 2014) tarafından geliştirilmiş kamu malı akademik bilişsel yetenek testidir.",
-            "Bu test doğrudan klinik IQ puanı VERMEZ; genel bilişsel yeteneğinizi (g-faktörü) 0–100 standart ölçek ve yüzdelik dilim olarak raporlar.",
-            "Test 4 eşit alana ayrılmış 16 maddeden oluşur: Matris Muhakemesi (4), Harf-Sayı Serileri (4), Sözel Muhakeme (4) ve 3D Küp Döndürme (4).",
-            "Önerilen süre 20 dakikadır. Akademik Cronbach alfa güvenilirliği α ≈ 0.81'dir."
+            "4 eşit bölümden toplam 16 soru içerir ve süresi 20 dakikadır.",
+            "Doğrudan klinik IQ değil, 0–100 standart genel bilişsel yetenek puanı verir.",
+            "Test bitiminde tüm cevaplarınızı ve çözüm açıklamalarını görebilirsiniz."
         ],
         "questions": [
-            # 4 Matrix Reasoning
+            # 4 Matrix
             {
-                "id": "icar_m1", "domain": "Matris Muhakemesi", "difficulty_label": "Kolay",
-                "irt_a": 1.2, "irt_b": -1.1, "weight": 1.0,
-                "prompt": "ICAR Matris #1: Her satırda şekil sayısı 1 artıyor ve renk sabit kalıyor. (?) yerine hangisi gelmelidir?",
+                "id": "icar_m1", "domain": "Görsel Matris", "difficulty_label": "Kolay",
+                "irt_a": 1.2, "irt_b": -1.2, "weight": 1.0,
+                "prompt": "Her satırda şekil sayısı 1 artıyor, renk ve dolgu sabit kalıyor. (?) yerine hangisi gelir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -804,15 +887,14 @@ TESTS = {
                     {"key": "B", "cell": {"shape": "square", "fill": "striped", "color": "#10b981", "count": 3}},
                     {"key": "C", "cell": {"shape": "square", "fill": "outline", "color": "#10b981", "count": 3}},
                     {"key": "D", "cell": {"shape": "square", "fill": "striped", "color": "#38bdf8", "count": 3}},
-                    {"key": "E", "cell": {"shape": "circle", "fill": "striped", "color": "#10b981", "count": 3}},
-                    {"key": "F", "cell": {"shape": "square", "fill": "striped", "color": "#10b981", "count": 2}},
                 ],
-                "answer": "B"
+                "answer": "B",
+                "explanation": "Son satır yeşil çizgili karelerden oluşuyor ve sayı 1, 2, 3 diye artıyor. Sonuç 3 adet yeşil çizgili karedir."
             },
             {
-                "id": "icar_m2", "domain": "Matris Muhakemesi", "difficulty_label": "Orta",
+                "id": "icar_m2", "domain": "Görsel Matris", "difficulty_label": "Orta",
                 "irt_a": 1.3, "irt_b": -0.2, "weight": 1.3,
-                "prompt": "ICAR Matris #2: Satır ve sütunlardaki dönüş kuralını bulun. (?) yerine hangisi gelmelidir?",
+                "prompt": "Her satırda ok sağa doğru giderken saat yönünde 90° dönüyor. (?) yerine hangisi gelmelidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -832,15 +914,14 @@ TESTS = {
                     {"key": "B", "cell": {"shape": "arrow", "rot": 270, "color": "#10b981", "dots": 2}},
                     {"key": "C", "cell": {"shape": "arrow", "rot": 270, "color": "#10b981", "dots": 3}},
                     {"key": "D", "cell": {"shape": "arrow", "rot": 90,  "color": "#10b981", "dots": 3}},
-                    {"key": "E", "cell": {"shape": "arrow", "rot": 270, "color": "#38bdf8", "dots": 3}},
-                    {"key": "F", "cell": {"shape": "arrow", "rot": 180, "color": "#10b981", "dots": 3}},
                 ],
-                "answer": "C"
+                "answer": "C",
+                "explanation": "Son satır yeşil ve 3 noktalı. Ok sağa (90°) → aşağı (180°) döndüğüne göre sıradaki adım sola (270°) bakmalıdır."
             },
             {
-                "id": "icar_m3", "domain": "Matris Muhakemesi", "difficulty_label": "Zor",
+                "id": "icar_m3", "domain": "Görsel Matris", "difficulty_label": "Zor",
                 "irt_a": 1.4, "irt_b": 0.7, "weight": 1.8,
-                "prompt": "ICAR Matris #3: Her satırda 1. ve 2. hücrenin çizgileri birleşip ortak çizgiler siliniyor (XOR). (?) hangisidir?",
+                "prompt": "Her satırda ilk iki kutunun çizgileri birleştiriliyor; ikisinde de ortak olan çizgiler siliniyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -856,19 +937,18 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"segments": ["left", "right", "diag2"], "color": "#10b981"}},
-                    {"key": "B", "cell": {"segments": ["left", "right", "diag1"], "color": "#10b981"}},
-                    {"key": "C", "cell": {"segments": ["top", "left", "right"], "color": "#10b981"}},
-                    {"key": "D", "cell": {"segments": ["left", "bottom", "diag2"], "color": "#10b981"}},
-                    {"key": "E", "cell": {"segments": ["right", "diag2"], "color": "#10b981"}},
-                    {"key": "F", "cell": {"segments": ["left", "diag2"], "color": "#10b981"}},
+                    {"key": "A", "cell": {"segments": ["left", "right", "diag1"], "color": "#10b981"}},
+                    {"key": "B", "cell": {"segments": ["top", "left", "right"], "color": "#10b981"}},
+                    {"key": "C", "cell": {"segments": ["left", "bottom", "diag2"], "color": "#10b981"}},
+                    {"key": "D", "cell": {"segments": ["left", "right", "diag2"], "color": "#10b981"}},
                 ],
-                "answer": "A"
+                "answer": "D",
+                "explanation": "Son satırda üst ve alt kenarlar iki kutuda da ortak olduğu için silinir. Geriye sol kenar, sağ kenar ve çapraz çizgi kalır."
             },
             {
-                "id": "icar_m4", "domain": "Matris Muhakemesi", "difficulty_label": "Çok Zor",
-                "irt_a": 1.5, "irt_b": 1.6, "weight": 2.4,
-                "prompt": "ICAR Matris #4: 3×3 ızgaradaki kareler her sütunda birer birim aşağı, her satırda birer birim sağa kayıyor (döngüsel). (?) hangisidir?",
+                "id": "icar_m4", "domain": "Görsel Matris", "difficulty_label": "Çok Zor",
+                "irt_a": 1.5, "irt_b": 1.5, "weight": 2.4,
+                "prompt": "3×3 ızgaradaki mor kareler sağa geçerken 1 adım sağa, aşağı geçerken 1 adım aşağı kayıyor (sona gelince başa dönüyor). (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -888,196 +968,183 @@ TESTS = {
                     {"key": "B", "cell": {"grid3": [0,0,1, 0,1,0, 0,0,0], "color": "#a855f7"}},
                     {"key": "C", "cell": {"grid3": [0,0,0, 0,0,1, 0,1,0], "color": "#a855f7"}},
                     {"key": "D", "cell": {"grid3": [0,1,0, 0,0,0, 0,0,1], "color": "#a855f7"}},
-                    {"key": "E", "cell": {"grid3": [0,0,0, 1,0,0, 0,0,1], "color": "#a855f7"}},
-                    {"key": "F", "cell": {"grid3": [1,0,0, 0,1,0, 0,0,0], "color": "#a855f7"}},
                 ],
-                "answer": "A"
+                "answer": "A",
+                "explanation": "Son satırın 2. kutusundaki iki kareyi 1'er adım sağa kaydırırsak ortadaki kare tam merkeze, alttaki orta kare ise sağ alt köşeye geçer."
             },
 
             # 4 Letter & Number Series
             {
                 "id": "icar_ln1", "domain": "Harf-Sayı Serileri", "difficulty_label": "Kolay",
-                "irt_a": 1.2, "irt_b": -1.0, "weight": 1.0,
-                "prompt": "ICAR LN #1: Aşağıdaki seride sıradaki sayı nedir?\n\n4,  9,  16,  25,  36,  ?",
+                "irt_a": 1.2, "irt_b": -1.1, "weight": 1.0,
+                "prompt": "Sıradaki sayı hangisidir?\n\n4,  9,  16,  25,  36,  ?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "42"},
                     {"key": "B", "text": "47"},
                     {"key": "C", "text": "49"},
-                    {"key": "D", "text": "52"},
-                    {"key": "E", "text": "64"},
+                    {"key": "D", "text": "64"},
                 ],
-                "answer": "C"
+                "answer": "C",
+                "explanation": "Sayılar sırayla 2², 3², 4², 5², 6²'dir. Sıradaki 7² = 49 olur."
             },
             {
                 "id": "icar_ln2", "domain": "Harf-Sayı Serileri", "difficulty_label": "Orta",
                 "irt_a": 1.3, "irt_b": -0.1, "weight": 1.3,
-                "prompt": "ICAR LN #2: İngiliz alfabesine göre (A-Z, 26 harf) sıradaki harf nedir?\n\nB,  D,  G,  K,  P,  ?",
+                "prompt": "İngiliz alfabesine göre (A, B, C, ... Z) sıradaki harf hangisidir?\n\nB,  D,  G,  K,  P,  ?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "U"},
                     {"key": "B", "text": "V"},
                     {"key": "C", "text": "W"},
                     {"key": "D", "text": "X"},
-                    {"key": "E", "text": "T"},
                 ],
-                "answer": "B"  # B(2)+2=D(4)+3=G(7)+4=K(11)+5=P(16)+6=V(22)
+                "answer": "B",
+                "explanation": "Harfler arası mesafe 1 artarak ilerliyor: B(+2)→D(+3)→G(+4)→K(+5)→P(+6)→V."
             },
             {
                 "id": "icar_ln3", "domain": "Harf-Sayı Serileri", "difficulty_label": "Zor",
                 "irt_a": 1.4, "irt_b": 0.8, "weight": 1.8,
-                "prompt": "ICAR LN #3: Aşağıdaki seride sıradaki sayı nedir?\n\n3,  5,  9,  17,  33,  ?",
+                "prompt": "Sıradaki sayı hangisidir?\n\n3,  5,  9,  17,  33,  ?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "57"},
                     {"key": "B", "text": "63"},
-                    {"key": "C", "text": "65"},
-                    {"key": "D", "text": "67"},
-                    {"key": "E", "text": "61"},
+                    {"key": "C", "text": "67"},
+                    {"key": "D", "text": "65"},
                 ],
-                "answer": "C"  # +2, +4, +8, +16, +32 -> 33+32=65
+                "answer": "D",
+                "explanation": "Artış miktarı her adımda ikiye katlanıyor: +2, +4, +8, +16, +32. 33 + 32 = 65."
             },
             {
                 "id": "icar_ln4", "domain": "Harf-Sayı Serileri", "difficulty_label": "Çok Zor",
-                "irt_a": 1.5, "irt_b": 1.7, "weight": 2.4,
-                "prompt": "ICAR LN #4: Aşağıdaki seride sıradaki sayı nedir?\n\n1,  4,  10,  22,  46,  ?",
+                "irt_a": 1.5, "irt_b": 1.5, "weight": 2.4,
+                "prompt": "Sıradaki sayı hangisidir?\n\n1,  4,  10,  22,  46,  ?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "90"},
+                    {"key": "A", "text": "94"},
                     {"key": "B", "text": "92"},
-                    {"key": "C", "text": "94"},
+                    {"key": "C", "text": "90"},
                     {"key": "D", "text": "96"},
-                    {"key": "E", "text": "88"},
                 ],
-                "answer": "C"  # x*2 + 2 -> 46*2 + 2 = 94
+                "answer": "A",
+                "explanation": "Her sayı 2 ile çarpılıp 2 ekleniyor: 46 × 2 + 2 = 94."
             },
 
-            # 4 Verbal Reasoning
+            # 4 Verbal / Everyday Reasoning
             {
-                "id": "icar_vr1", "domain": "Sözel Muhakeme", "difficulty_label": "Kolay",
+                "id": "icar_vr1", "domain": "Günlük Mantık", "difficulty_label": "Kolay",
                 "irt_a": 1.2, "irt_b": -1.1, "weight": 1.0,
-                "prompt": "ICAR VR #1: \"Yarın, dün olsaydı bugün Cuma olurdu.\" diyen biri bu cümleyi hangi gün söylemiştir?",
+                "prompt": "24 saatlik dijital saat şu an 03:00'ı gösteriyor. Tam 38 saat geçerse saat kaçı gösterir?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "Çarşamba"},
-                    {"key": "B", "text": "Perşembe"},
-                    {"key": "C", "text": "Cumartesi"},
-                    {"key": "D", "text": "Pazar"},
-                    {"key": "E", "text": "Pazartesi"},
+                    {"key": "A", "text": "15:00"},
+                    {"key": "B", "text": "17:00"},
+                    {"key": "C", "text": "19:00"},
+                    {"key": "D", "text": "13:00"},
                 ],
-                "answer": "D"  # If tomorrow = yesterday (of Friday -> Thursday), then real tomorrow is Thursday? Wait: "Yarın, dün olsaydı bugün Cuma olurdu" -> In hypothetical world today=Fri, so hyp-yesterday=Thu. Real tomorrow = Thu -> Real today = Wednesday! Wait: let's check both interpretations carefully. Let's use an unambiguous classic ICAR verbal item instead!
+                "answer": "B",
+                "explanation": "24 saat geçince tekrar 03:00 olur. Kalan 14 saati eklersek 03:00 + 14 saat = 17:00."
             },
             {
-                "id": "icar_vr2", "domain": "Sözel Muhakeme", "difficulty_label": "Orta",
+                "id": "icar_vr2", "domain": "Günlük Mantık", "difficulty_label": "Orta",
                 "irt_a": 1.3, "irt_b": 0.0, "weight": 1.3,
-                "prompt": "ICAR VR #2: Bir saatte akrep ve yelkovan tam 12:00'da üst üstedir. Saat 15:00 olduğunda aralarındaki küçük açı kaç derecedir?",
+                "prompt": "Bir duvar saatinde saat tam 15:00 olduğunda akrep ile yelkovan arasındaki küçük açı kaç derecedir?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "60°"},
                     {"key": "B", "text": "75°"},
                     {"key": "C", "text": "90°"},
-                    {"key": "D", "text": "105°"},
-                    {"key": "E", "text": "120°"},
+                    {"key": "D", "text": "120°"},
                 ],
-                "answer": "C"
+                "answer": "C",
+                "explanation": "Saat 12'den 3'e kadar dairenin tam çeyreği (360° ÷ 4 = 90°) bulunur."
             },
             {
-                "id": "icar_vr3", "domain": "Sözel Muhakeme", "difficulty_label": "Zor",
+                "id": "icar_vr3", "domain": "Günlük Mantık", "difficulty_label": "Zor",
                 "irt_a": 1.4, "irt_b": 0.9, "weight": 1.8,
-                "prompt": "ICAR VR #3: Bir göldeki nilüfer yaprağı her gün kendi alanının 2 katına çıkıyor. Gölün tamamını 48 günde kaplıyorsa, gölün yarısını kaç günde kaplamıştır?",
+                "prompt": "Bir göldeki nilüfer her gün kapladığı alanı 2 katına çıkarıyor. Gölün tamamını 48 günde kaplıyorsa, yarısını kaç günde kaplamıştır?",
                 "visual": {"type": "none"},
                 "options": [
                     {"key": "A", "text": "24"},
                     {"key": "B", "text": "36"},
                     {"key": "C", "text": "46"},
                     {"key": "D", "text": "47"},
-                    {"key": "E", "text": "16"},
                 ],
-                "answer": "D"
+                "answer": "D",
+                "explanation": "Her gün 2 katına çıktığı için 48. günde tamamı doluyorsa, bundan bir gün önce yani 47. günde tam yarısı dolu demektir."
             },
             {
-                "id": "icar_vr4", "domain": "Sözel Muhakeme", "difficulty_label": "Çok Zor",
-                "irt_a": 1.5, "irt_b": 1.6, "weight": 2.4,
-                "prompt": "ICAR VR #4: 5 makine, 5 parçayı toplam 5 dakikada üretiyor. Aynı hızda çalışan 100 makine, 100 parçayı kaç dakikada üretir?",
+                "id": "icar_vr4", "domain": "Günlük Mantık", "difficulty_label": "Çok Zor",
+                "irt_a": 1.5, "irt_b": 1.5, "weight": 2.4,
+                "prompt": "5 makine, 5 parçayı toplam 5 dakikada üretiyor. Aynı hızda çalışan 100 makine, 100 parçayı kaç dakikada üretir?",
                 "visual": {"type": "none"},
                 "options": [
-                    {"key": "A", "text": "1"},
-                    {"key": "B", "text": "5"},
+                    {"key": "A", "text": "5"},
+                    {"key": "B", "text": "1"},
                     {"key": "C", "text": "20"},
                     {"key": "D", "text": "100"},
-                    {"key": "E", "text": "50"},
                 ],
-                "answer": "B"
+                "answer": "A",
+                "explanation": "5 makine aynı anda çalışıp 5 dakikada 5 parça üretiyorsa, 1 makine 1 parçayı 5 dakikada üretir. Dolayısıyla 100 makine aynı anda 100 parçayı yine 5 dakikada üretir."
             },
 
             # 4 3D Rotation
             {
                 "id": "icar_r1", "domain": "3D Küp Döndürme", "difficulty_label": "Kolay",
                 "irt_a": 1.2, "irt_b": -0.8, "weight": 1.0,
-                "prompt": "ICAR 3D #1: Aşağıdaki küplerden hangisi referans küpün döndürülmüş hali olabilir?",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "triangle", "left": "circle", "right": "square"}
-                },
+                "prompt": "Aşağıdakilerden hangisi üstteki küpün döndürülmüş hali olabilir?",
+                "visual": {"type": "cube3d", "ref": {"top": "triangle", "left": "circle", "right": "square"}},
                 "options": [
-                    {"key": "A", "cube": {"top": "square", "left": "triangle", "right": "circle"}},
-                    {"key": "B", "cube": {"top": "square", "left": "circle", "right": "triangle"}},
+                    {"key": "A", "cube": {"top": "square", "left": "circle", "right": "triangle"}},
+                    {"key": "B", "cube": {"top": "square", "left": "triangle", "right": "circle"}},
                     {"key": "C", "cube": {"top": "circle", "left": "triangle", "right": "square"}},
                     {"key": "D", "cube": {"top": "triangle", "left": "square", "right": "circle"}},
-                    {"key": "E", "cube": {"top": "circle", "left": "circle", "right": "square"}},
                 ],
-                "answer": "A"  # Cyclic (top, right, left) = (triangle, square, circle). A has (square, circle, triangle) -> same!
+                "answer": "B",
+                "explanation": "Saat yönünde (üst → sağ → sol) sıralama 'Üçgen → Kare → Daire'dir. B seçeneğindeki 'Kare → Daire → Üçgen' aynı sıralamayı korur."
             },
             {
                 "id": "icar_r2", "domain": "3D Küp Döndürme", "difficulty_label": "Orta",
                 "irt_a": 1.3, "irt_b": 0.1, "weight": 1.4,
-                "prompt": "ICAR 3D #2: Referans küpün tüm yüzleri farklıdır. Hangisi aynı küpün döndürülmüş halidir?",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "cross", "left": "hex", "right": "star"}
-                },
+                "prompt": "Tüm yüzleri farklı olan üstteki küpün döndürülmüş hali hangisidir?",
+                "visual": {"type": "cube3d", "ref": {"top": "cross", "left": "hex", "right": "star"}},
                 "options": [
-                    {"key": "A", "cube": {"top": "hex", "left": "star", "right": "cross"}},
-                    {"key": "B", "cube": {"top": "hex", "left": "cross", "right": "star"}},
-                    {"key": "C", "cube": {"top": "star", "left": "hex", "right": "cross"}},
+                    {"key": "A", "cube": {"top": "hex", "left": "cross", "right": "star"}},
+                    {"key": "B", "cube": {"top": "star", "left": "hex", "right": "cross"}},
+                    {"key": "C", "cube": {"top": "hex", "left": "star", "right": "cross"}},
                     {"key": "D", "cube": {"top": "cross", "left": "star", "right": "hex"}},
-                    {"key": "E", "cube": {"top": "star", "left": "star", "right": "hex"}},
                 ],
-                "answer": "A"  # Cyclic (top, right, left) = (cross, star, hex). A has (hex, cross, star) -> same!
+                "answer": "C",
+                "explanation": "Saat yönü sıralaması 'Artı → Yıldız → Altıgen'dir. C seçeneği 'Altıgen → Artı → Yıldız' ile aynı küpü verir."
             },
             {
                 "id": "icar_r3", "domain": "3D Küp Döndürme", "difficulty_label": "Zor",
                 "irt_a": 1.4, "irt_b": 0.9, "weight": 1.9,
-                "prompt": "ICAR 3D #3: Referans küple aynı köşe yönelimine sahip olan küp hangisidir?",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "ring", "left": "diamond", "right": "dot3"}
-                },
+                "prompt": "Üstteki küp çevrildiğinde hangisi aynı küp olabilir?",
+                "visual": {"type": "cube3d", "ref": {"top": "ring", "left": "diamond", "right": "dot3"}},
                 "options": [
                     {"key": "A", "cube": {"top": "diamond", "left": "ring", "right": "dot3"}},
                     {"key": "B", "cube": {"top": "dot3", "left": "diamond", "right": "ring"}},
-                    {"key": "C", "cube": {"top": "dot3", "left": "ring", "right": "diamond"}},
-                    {"key": "D", "cube": {"top": "ring", "left": "dot3", "right": "diamond"}},
-                    {"key": "E", "cube": {"top": "diamond", "left": "diamond", "right": "ring"}},
+                    {"key": "C", "cube": {"top": "ring", "left": "dot3", "right": "diamond"}},
+                    {"key": "D", "cube": {"top": "dot3", "left": "ring", "right": "diamond"}},
                 ],
-                "answer": "C"  # Cyclic (top, right, left) = (ring, dot3, diamond). C has (dot3, diamond, ring) -> same!
+                "answer": "D",
+                "explanation": "Saat yönü sıralaması 'Halka → 3 Nokta → Baklava'dır. D seçeneği '3 Nokta → Baklava → Halka' ile aynı köşe yönelimine sahiptir."
             },
             {
                 "id": "icar_r4", "domain": "3D Küp Döndürme", "difficulty_label": "Çok Zor",
-                "irt_a": 1.5, "irt_b": 1.8, "weight": 2.4,
-                "prompt": "ICAR 3D #4: Referans küpün 6 yüzü de farklıdır. Aşağıdakilerden hangisi kesinlikle aynı küpün döndürülmüş halidir?",
-                "visual": {
-                    "type": "cube3d",
-                    "ref": {"top": "square", "left": "star", "right": "hex"}
-                },
+                "irt_a": 1.5, "irt_b": 1.6, "weight": 2.4,
+                "prompt": "6 yüzü de farklı olan üstteki küpün döndürülmüş hali hangisidir?",
+                "visual": {"type": "cube3d", "ref": {"top": "square", "left": "star", "right": "hex"}},
                 "options": [
-                    {"key": "A", "cube": {"top": "hex", "left": "star", "right": "square"}},
-                    {"key": "B", "cube": {"top": "star", "left": "square", "right": "hex"}},
-                    {"key": "C", "cube": {"top": "square", "left": "hex", "right": "star"}},
-                    {"key": "D", "cube": {"top": "star", "left": "hex", "right": "square"}},
-                    {"key": "E", "cube": {"top": "hex", "left": "hex", "right": "square"}},
+                    {"key": "A", "cube": {"top": "star", "left": "hex", "right": "square"}},
+                    {"key": "B", "cube": {"top": "hex", "left": "star", "right": "square"}},
+                    {"key": "C", "cube": {"top": "star", "left": "square", "right": "hex"}},
+                    {"key": "D", "cube": {"top": "square", "left": "hex", "right": "star"}},
                 ],
-                "answer": "D"  # Cyclic (top, right, left) = (square, hex, star). D has (star, square, hex) -> same!
+                "answer": "A",
+                "explanation": "Saat yönü sıralaması 'Kare → Altıgen → Yıldız'dır. A seçeneğinde 'Yıldız → Kare → Altıgen' aynı sırayı korur."
             },
         ]
     },
@@ -1085,30 +1152,28 @@ TESTS = {
     "mars-ib": {
         "id": "mars-ib",
         "is_full_iq": False,
-        "badge": "AÇIK ERİŞİM AKADEMİK · AKIŞKAN ZEKA (Gf)",
-        "title": "MaRs-IB — Matrix Reasoning Item Bank (UCL)",
-        "institution": "University College London (Chierchia et al., 2019 — Royal Society Open Science)",
-        "metric_name": "Akıcı Zeka / Soyut Muhakeme (0–100)",
+        "badge": "SOYUT GÖRSEL · 10 SORU",
+        "title": "MaRs-IB — Görsel Matris Testi",
+        "institution": "University College London (UCL) Açık Erişim Matris İlkeleri",
+        "metric_name": "Soyut Görsel Mantık (0–100)",
         "what_it_measures": (
-            "University College London (UCL) tarafından geliştirilen bu açık erişim test doğrudan klinik IQ vermez; <strong>Dil ve Kültürden Bağımsız Soyut Akıcı Zekâyı (Gf)</strong> ölçer.<br/>"
-            "<strong>Neden önemli?</strong> Hiçbir sözel bilgi, matematik ezberi veya genel kültür gerektirmez. Yalnızca 3×3 görsel matrislerdeki gizli kuralları (şekil, renk, döndürme, mantıksal kesişim) fark etme hızını ve derinliğini ölçer."
+            "Dil, matematik ezberi veya genel kültür gerektirmeden yalnızca görsel kuralları fark etme gücünüzü ölçer."
         ),
-        "short_desc": "UCL açık erişim soyut 3×3 matris testi. Doğrudan IQ vermez; dil/kültürden bağımsız Akıcı Zeka (Gf) skorunu ve yüzdelik dilimini verir.",
+        "short_desc": "Tamamen görsel 10 adet 3×3 matris sorusu. Sözel bilgi gerektirmez, 18 dakika sürer.",
         "duration_minutes": 18,
         "ceiling_iq": 140,
         "floor_iq": 68,
         "sd": 15,
         "rules": [
-            "MaRs-IB, University College London (UCL) araştırmacıları tarafından Raven Matrislerine açık erişimli bilimsel alternatif olarak geliştirilmiştir.",
-            "Bu test doğrudan klinik IQ puanı VERMEZ; soyut akıcı zeka (Gf) düzeyinizi 0–100 standart ölçek ve yüzdelik dilim olarak raporlar.",
-            "Tamamen sözel olmayan (non-verbal) 3×3 soyut matrislerden oluşur; dil, eğitim veya genel kültür avantajı sağlamaz.",
-            "Süre 18 dakikadır. Zorluk 1-kuraldan 4-kurala doğru kademeli olarak artar."
+            "Tamamen görsel 10 sorudan oluşur; zorluk tek kuraldan çoklu kurallara doğru artar.",
+            "Doğrudan klinik IQ değil, 0–100 soyut görsel mantık skoru verir.",
+            "Test bitiminde her matrisin kuralını ve çözümünü görebilirsiniz."
         ],
         "questions": [
             {
-                "id": "mars_1", "domain": "Soyut Matris (1 Kural)", "difficulty_label": "Kolay",
+                "id": "mars_1", "domain": "Soyut Matris (Kolay)", "difficulty_label": "Kolay",
                 "irt_a": 1.2, "irt_b": -1.3, "weight": 1.0,
-                "prompt": "MaRs-IB #1: Her satırda aynı şekil bulunur, renkler sütun boyunca sabittir. (?) nedir?",
+                "prompt": "Her satırda şekil aynı, her sütunda renk aynı kalıyor. (?) yerine hangisi gelmelidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1124,17 +1189,18 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"shape": "diamond", "fill": "solid",   "color": "#f59e0b"}},
-                    {"key": "B", "cell": {"shape": "diamond", "fill": "outline", "color": "#f59e0b"}},
+                    {"key": "A", "cell": {"shape": "diamond", "fill": "outline", "color": "#f59e0b"}},
+                    {"key": "B", "cell": {"shape": "diamond", "fill": "solid",   "color": "#f59e0b"}},
                     {"key": "C", "cell": {"shape": "square",  "fill": "solid",   "color": "#f59e0b"}},
                     {"key": "D", "cell": {"shape": "diamond", "fill": "solid",   "color": "#38bdf8"}},
                 ],
-                "answer": "A"
+                "answer": "B",
+                "explanation": "Son satır baklava şeklinden, son sütun ise sarı renkten oluşuyor. Sonuç içi dolu sarı baklavadır."
             },
             {
-                "id": "mars_2", "domain": "Soyut Matris (1 Kural)", "difficulty_label": "Kolay",
+                "id": "mars_2", "domain": "Soyut Matris (Kolay)", "difficulty_label": "Kolay",
                 "irt_a": 1.25, "irt_b": -0.9, "weight": 1.1,
-                "prompt": "MaRs-IB #2: Şekil sayısı ve dolgu kuralını takip edin. (?) hangisidir?",
+                "prompt": "Soldan sağa şekil adedi 1'den 3'e çıkarken dolgu türü boş → çizgili → dolu oluyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1151,42 +1217,44 @@ TESTS = {
                 },
                 "options": [
                     {"key": "A", "cell": {"shape": "square", "fill": "outline", "color": "#a855f7", "count": 3}},
-                    {"key": "B", "cell": {"shape": "square", "fill": "solid",   "color": "#a855f7", "count": 3}},
-                    {"key": "C", "cell": {"shape": "square", "fill": "striped", "color": "#a855f7", "count": 3}},
+                    {"key": "B", "cell": {"shape": "square", "fill": "striped", "color": "#a855f7", "count": 3}},
+                    {"key": "C", "cell": {"shape": "square", "fill": "solid",   "color": "#a855f7", "count": 3}},
                     {"key": "D", "cell": {"shape": "square", "fill": "solid",   "color": "#10b981", "count": 3}},
                 ],
-                "answer": "B"
+                "answer": "C",
+                "explanation": "Son satır mor karelerden oluşur; 3. sütunda 3 adet ve içi dolu olmalıdır."
             },
             {
-                "id": "mars_3", "domain": "Soyut Matris (2 Kural)", "difficulty_label": "Kolay-Orta",
+                "id": "mars_3", "domain": "Soyut Matris (Orta)", "difficulty_label": "Kolay-Orta",
                 "irt_a": 1.3, "irt_b": -0.5, "weight": 1.3,
-                "prompt": "MaRs-IB #3: Her satır ve sütunda 3 şekil ve 3 renk birer kez yer alır. (?) hangisidir?",
+                "prompt": "Her satır ve sütunda 3 şekil (kare, üçgen, baklava) ve 3 dolgu türü birer kez bulunuyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
-                        {"shape": "circle",   "fill": "solid", "color": "#38bdf8"},
-                        {"shape": "square",   "fill": "solid", "color": "#10b981"},
-                        {"shape": "triangle", "fill": "solid", "color": "#f59e0b"},
-                        {"shape": "triangle", "fill": "solid", "color": "#10b981"},
-                        {"shape": "circle",   "fill": "solid", "color": "#f59e0b"},
-                        {"shape": "square",   "fill": "solid", "color": "#38bdf8"},
-                        {"shape": "square",   "fill": "solid", "color": "#f59e0b"},
-                        {"shape": "triangle", "fill": "solid", "color": "#38bdf8"},
+                        {"shape": "square",   "fill": "solid",   "color": "#a855f7"},
+                        {"shape": "triangle", "fill": "outline", "color": "#a855f7"},
+                        {"shape": "diamond",  "fill": "striped", "color": "#a855f7"},
+                        {"shape": "diamond",  "fill": "outline", "color": "#a855f7"},
+                        {"shape": "square",   "fill": "striped", "color": "#a855f7"},
+                        {"shape": "triangle", "fill": "solid",   "color": "#a855f7"},
+                        {"shape": "triangle", "fill": "striped", "color": "#a855f7"},
+                        {"shape": "diamond",  "fill": "solid",   "color": "#a855f7"},
                         None
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"shape": "circle", "fill": "solid", "color": "#38bdf8"}},
-                    {"key": "B", "cell": {"shape": "circle", "fill": "solid", "color": "#f59e0b"}},
-                    {"key": "C", "cell": {"shape": "circle", "fill": "solid", "color": "#10b981"}},
-                    {"key": "D", "cell": {"shape": "square", "fill": "solid", "color": "#10b981"}},
+                    {"key": "A", "cell": {"shape": "square", "fill": "solid",   "color": "#a855f7"}},
+                    {"key": "B", "cell": {"shape": "square", "fill": "striped", "color": "#a855f7"}},
+                    {"key": "C", "cell": {"shape": "diamond","fill": "outline", "color": "#a855f7"}},
+                    {"key": "D", "cell": {"shape": "square", "fill": "outline", "color": "#a855f7"}},
                 ],
-                "answer": "C"
+                "answer": "D",
+                "explanation": "Son satırda eksik şekil kare, eksik dolgu türü içi boş (çerçeve) olandır."
             },
             {
-                "id": "mars_4", "domain": "Soyut Matris (2 Kural)", "difficulty_label": "Orta",
+                "id": "mars_4", "domain": "Soyut Matris (Orta)", "difficulty_label": "Orta",
                 "irt_a": 1.35, "irt_b": -0.1, "weight": 1.4,
-                "prompt": "MaRs-IB #4: Okun dönüş açısı ve nokta sayısı çift eksenli ilerler. (?) hangisidir?",
+                "prompt": "Okun yönü, rengi ve altındaki nokta sayısı düzenli değişiyor. (?) yerine hangisi gelir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1207,12 +1275,13 @@ TESTS = {
                     {"key": "C", "cell": {"shape": "arrow", "rot": 0,   "color": "#f59e0b", "dots": 5}},
                     {"key": "D", "cell": {"shape": "arrow", "rot": 0,   "color": "#10b981", "dots": 4}},
                 ],
-                "answer": "A"
+                "answer": "A",
+                "explanation": "Son satırda ok sola (270°) bakarken 90° dönünce yukarı (0°) bakar, nokta 5 olur ve satırdaki eksik renk yeşil gelir."
             },
             {
-                "id": "mars_5", "domain": "Soyut Matris (2 Kural)", "difficulty_label": "Orta",
+                "id": "mars_5", "domain": "Soyut Matris (Orta)", "difficulty_label": "Orta",
                 "irt_a": 1.35, "irt_b": 0.3, "weight": 1.6,
-                "prompt": "MaRs-IB #5: İlk iki hücredeki çizgilerin birleşimi (OR) 3. hücreyi verir. (?) hangisidir?",
+                "prompt": "Her satırda ilk iki kutudaki tüm çizgiler birleşerek 3. kutuyu oluşturuyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1228,17 +1297,18 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"segments": ["top", "left", "diag2", "crossV"], "color": "#f59e0b"}},
-                    {"key": "B", "cell": {"segments": ["top", "right", "diag2", "crossV"], "color": "#f59e0b"}},
+                    {"key": "A", "cell": {"segments": ["top", "right", "diag2", "crossV"], "color": "#f59e0b"}},
+                    {"key": "B", "cell": {"segments": ["top", "left", "diag2", "crossV"], "color": "#f59e0b"}},
                     {"key": "C", "cell": {"segments": ["top", "left", "diag1", "crossV"], "color": "#f59e0b"}},
                     {"key": "D", "cell": {"segments": ["top", "left", "diag2", "crossH"], "color": "#f59e0b"}},
                 ],
-                "answer": "A"
+                "answer": "B",
+                "explanation": "Son satırdaki 1. kutu (üst + çapraz) ile 2. kutu (sol + dikey orta) birleşince 4 çizginin tamamı görünür."
             },
             {
-                "id": "mars_6", "domain": "Soyut Matris (3 Kural)", "difficulty_label": "Orta-Zor",
-                "irt_a": 1.4, "irt_b": 0.7, "weight": 1.8,
-                "prompt": "MaRs-IB #6: Satır boyunca 1. ve 2. hücrenin YALNIZCA ortak çizgileri (AND) 3. hücreye aktarılır. (?) hangisidir?",
+                "id": "mars_6", "domain": "Soyut Matris (Zor)", "difficulty_label": "Orta-Zor",
+                "irt_a": 1.4, "irt_b": 0.65, "weight": 1.8,
+                "prompt": "Her satırda ilk iki kutunun YALNIZCA ortak çizgileri 3. kutuda kalıyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1255,16 +1325,17 @@ TESTS = {
                 },
                 "options": [
                     {"key": "A", "cell": {"segments": ["top", "diag1"], "color": "#38bdf8"}},
-                    {"key": "B", "cell": {"segments": ["top", "diag2"], "color": "#38bdf8"}},
-                    {"key": "C", "cell": {"segments": ["top", "diag2", "crossV"], "color": "#38bdf8"}},
+                    {"key": "B", "cell": {"segments": ["top", "diag2", "crossV"], "color": "#38bdf8"}},
+                    {"key": "C", "cell": {"segments": ["top", "diag2"], "color": "#38bdf8"}},
                     {"key": "D", "cell": {"segments": ["left", "diag2"], "color": "#38bdf8"}},
                 ],
-                "answer": "B"
+                "answer": "C",
+                "explanation": "Son satırdaki ilk iki kutuda ortak bulunan tek çizgiler üst kenar ile sağ-üstten sol-alta inen köşegendir."
             },
             {
-                "id": "mars_7", "domain": "Soyut Matris (3 Kural)", "difficulty_label": "Zor",
-                "irt_a": 1.45, "irt_b": 1.1, "weight": 2.0,
-                "prompt": "MaRs-IB #7: Dış şekil, iç şekil ve renklerin her satırdaki döngüsünü çözün. (?) hangisidir?",
+                "id": "mars_7", "domain": "Soyut Matris (Zor)", "difficulty_label": "Zor",
+                "irt_a": 1.45, "irt_b": 1.0, "weight": 2.0,
+                "prompt": "Her satırda içerideki küçük şekil bir sonraki kutunun dış şekline dönüşüyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1280,17 +1351,18 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"shape": "circle", "fill": "outline", "color": "#38bdf8", "inner": "diamond", "innerColor": "#10b981"}},
-                    {"key": "B", "cell": {"shape": "circle", "fill": "outline", "color": "#10b981", "inner": "diamond", "innerColor": "#38bdf8"}},
-                    {"key": "C", "cell": {"shape": "circle", "fill": "outline", "color": "#38bdf8", "inner": "diamond", "innerColor": "#f59e0b"}},
-                    {"key": "D", "cell": {"shape": "square", "fill": "outline", "color": "#38bdf8", "inner": "diamond", "innerColor": "#10b981"}},
+                    {"key": "A", "cell": {"shape": "circle", "fill": "outline", "color": "#10b981", "inner": "diamond", "innerColor": "#38bdf8"}},
+                    {"key": "B", "cell": {"shape": "circle", "fill": "outline", "color": "#38bdf8", "inner": "diamond", "innerColor": "#f59e0b"}},
+                    {"key": "C", "cell": {"shape": "square", "fill": "outline", "color": "#38bdf8", "inner": "diamond", "innerColor": "#10b981"}},
+                    {"key": "D", "cell": {"shape": "circle", "fill": "outline", "color": "#38bdf8", "inner": "diamond", "innerColor": "#10b981"}},
                 ],
-                "answer": "A"
+                "answer": "D",
+                "explanation": "2. kutunun içindeki mavi daire 3. kutunun dışına çıkar; 1. kutunun dışındaki yeşil baklava ise 3. kutunun içine geçer."
             },
             {
-                "id": "mars_8", "domain": "Soyut Matris (3 Kural)", "difficulty_label": "Zor",
-                "irt_a": 1.5, "irt_b": 1.5, "weight": 2.3,
-                "prompt": "MaRs-IB #8: 3×3 ızgarada her satırda 1. ve 2. hücrenin XOR (ortak olmayan kareler) sonucu 3. hücreyi verir. (?) hangisidir?",
+                "id": "mars_8", "domain": "Soyut Matris (Zor)", "difficulty_label": "Zor",
+                "irt_a": 1.5, "irt_b": 1.35, "weight": 2.3,
+                "prompt": "Her satırda ilk iki ızgara üst üste konuyor; ikisinde birden dolu olan kareler siliniyor, yalnız birinde dolu olanlar kalıyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1311,12 +1383,13 @@ TESTS = {
                     {"key": "C", "cell": {"grid3": [1,0,1, 0,0,1, 1,0,1], "color": "#10b981"}},
                     {"key": "D", "cell": {"grid3": [0,0,1, 0,0,1, 1,0,0], "color": "#10b981"}},
                 ],
-                "answer": "A"
+                "answer": "A",
+                "explanation": "Son satırda üst-orta, orta-sol ve sağ-alt kareler iki kutuda da ortak olduğundan silinir. Yalnız tek kutuda bulunan 4 kare (üst-sol, üst-sağ, orta-sağ, alt-sol) kalır."
             },
             {
-                "id": "mars_9", "domain": "Soyut Matris (4 Kural)", "difficulty_label": "Çok Zor",
-                "irt_a": 1.55, "irt_b": 1.9, "weight": 2.6,
-                "prompt": "MaRs-IB #9: 3×3 ızgara her adımda saat yönünde 90° dönüyor. (?) yerine hangisi gelmelidir?",
+                "id": "mars_9", "domain": "Soyut Matris (Çok Zor)", "difficulty_label": "Çok Zor",
+                "irt_a": 1.55, "irt_b": 1.7, "weight": 2.6,
+                "prompt": "Her satırda 3×3 kare deseni bir sonraki kutuda saat yönünde 90° dönüyor. (?) yerine hangisi gelir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1332,17 +1405,18 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"grid3": [0,1,0, 0,0,1, 0,0,1], "color": "#a855f7"}},
-                    {"key": "B", "cell": {"grid3": [0,0,1, 0,0,1, 0,1,0], "color": "#a855f7"}},
+                    {"key": "A", "cell": {"grid3": [0,0,1, 0,0,1, 0,1,0], "color": "#a855f7"}},
+                    {"key": "B", "cell": {"grid3": [0,1,0, 0,0,1, 0,0,1], "color": "#a855f7"}},
                     {"key": "C", "cell": {"grid3": [0,1,0, 1,0,0, 1,0,0], "color": "#a855f7"}},
                     {"key": "D", "cell": {"grid3": [1,0,0, 0,0,1, 0,1,1], "color": "#a855f7"}},
                 ],
-                "answer": "A"  # 90 deg CW of [0,1,1 / 1,0,0 / 0,0,0] -> col0=[0,1,0] becomes row0=[0,1,0]; col1=[0,0,1] -> row1=[0,0,1]; col2=[0,0,1] -> row2=[0,0,1]. Exact match A!
+                "answer": "B",
+                "explanation": "Son satırın 2. kutusunu saat yönünde 90° çevirdiğimizde orta-sol kare üst-ortaya, üstteki iki kare ise sağ sütunun orta ve alt konumlarına geçer."
             },
             {
-                "id": "mars_10", "domain": "Soyut Matris (4 Kural)", "difficulty_label": "Çok Zor (Tavan)",
-                "irt_a": 1.6, "irt_b": 2.3, "weight": 3.0,
-                "prompt": "MaRs-IB #10: Sütun boyunca XOR ve satır boyunca şekil/renk değişimi birlikte çalışır. 3. satırın 3. hücresi (?) hangisidir?",
+                "id": "mars_10", "domain": "Soyut Matris (Çok Zor)", "difficulty_label": "Çok Zor",
+                "irt_a": 1.6, "irt_b": 2.0, "weight": 3.0,
+                "prompt": "Hem renkler her satırda birer kez yer alıyor hem de ilk iki kutuda ortak olan çizgiler silinip yalnız tek kutuda olanlar 3. kutuda kalıyor. (?) hangisidir?",
                 "visual": {
                     "type": "matrix3x3",
                     "cells": [
@@ -1358,30 +1432,17 @@ TESTS = {
                     ]
                 },
                 "options": [
-                    {"key": "A", "cell": {"segments": ["diag1", "diag2", "crossH", "crossV"], "color": "#10b981"}},
-                    {"key": "B", "cell": {"segments": ["top", "bottom", "diag1", "diag2"], "color": "#10b981"}},
-                    {"key": "C", "cell": {"segments": ["diag1", "diag2", "crossH", "crossV"], "color": "#38bdf8"}},
+                    {"key": "A", "cell": {"segments": ["top", "bottom", "diag1", "diag2"], "color": "#10b981"}},
+                    {"key": "B", "cell": {"segments": ["diag1", "diag2", "crossH", "crossV"], "color": "#38bdf8"}},
+                    {"key": "C", "cell": {"segments": ["diag1", "diag2", "crossH", "crossV"], "color": "#10b981"}},
                     {"key": "D", "cell": {"segments": ["left", "right", "diag1", "diag2"], "color": "#10b981"}},
                 ],
-                "answer": "A"  # Row 3 XOR: (top,bottom,diag1,crossH) XOR (top,bottom,diag2,crossV) = (diag1,diag2,crossH,crossV), color = #10b981! Also matches Col 3 XOR!
+                "answer": "C",
+                "explanation": "Son satırda üst ve alt kenarlar iki kutuda da ortak olduğu için silinir; geriye iki köşegen ile artı işareti kalır. Eksik renk de yeşil olduğu için cevap C'dir."
             },
         ]
     }
 }
-
-# Fix verbal item for 100% 24-hour unambiguity (ai_v5 is already fixed inline above):
-TESTS["icar-16"]["questions"][8]["prompt"] = (
-    "ICAR VR #1: Dijital bir saat (24 saat formatında) şu an 03:00'ı gösteriyor. "
-    "38 saat geçerse saat kaçı gösterir?"
-)
-TESTS["icar-16"]["questions"][8]["options"] = [
-    {"key": "A", "text": "15:00"},
-    {"key": "B", "text": "17:00"},
-    {"key": "C", "text": "19:00"},
-    {"key": "D", "text": "11:00"},
-    {"key": "E", "text": "13:00"},
-]
-TESTS["icar-16"]["questions"][8]["answer"] = "B"  # (3 + 38) mod 24 = 17:00
 
 
 def get_public_test_list():
@@ -1410,18 +1471,16 @@ def get_public_test_list():
 
 
 def get_public_test_questions(test_id: str):
-    """Return questions without answers for client rendering."""
+    """Return questions without answers or explanations for client rendering."""
     t = TESTS.get(test_id)
     if not t:
         return None
     sanitized_q = []
-    default_source = "🤖 Yapay Zeka Tarafından Hazırlanmıştır" if test_id == "ai-gf24" else f"📚 Açık Kaynak Akademik ({t['institution'].split('(')[0].strip()})"
     for idx, q in enumerate(t["questions"], start=1):
         item = {
             "index": idx,
             "id": q["id"],
             "type": q.get("type", "mcq"),
-            "source_label": q.get("source_label", default_source),
             "domain": q["domain"],
             "difficulty_label": q["difficulty_label"],
             "prompt": q["prompt"],
