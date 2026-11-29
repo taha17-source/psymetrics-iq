@@ -226,8 +226,16 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return self._send_json(200, {"user": user})
 
         if path == "/api/tests":
+            try:
+                counts = database.get_test_completion_counts()
+            except Exception as exc:
+                print(f"[IQ-WARN] get_test_completion_counts fallback: {exc}")
+                counts = {}
+            tests_list = tests_data.get_public_test_list()
+            for t in tests_list:
+                t["completed_count"] = counts.get(t["id"], 0)
             return self._send_json(200, {
-                "tests": tests_data.get_public_test_list(),
+                "tests": tests_list,
                 "classification_table": scoring.IQ_CLASSIFICATION_TABLE,
                 "cognitive_table": scoring.COGNITIVE_LEVEL_TABLE,
                 "cities": ALLOWED_CITIES,

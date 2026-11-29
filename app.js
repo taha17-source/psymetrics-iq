@@ -7,7 +7,7 @@ const CITIES = [
   "Uşak", "Düzce", "Kırklareli", "Niğde", "Bitlis", "Rize", "Amasya", "Siirt", "Bolu", "Nevşehir",
   "Yalova", "Bingöl", "Kırıkkale", "Hakkari", "Burdur", "Kars", "Karaman", "Karabük", "Kırşehir", "Erzincan",
   "Bilecik", "Sinop", "Iğdır", "Bartın", "Çankırı", "Artvin", "Gümüşhane", "Kilis", "Ardahan", "Tunceli", "Bayburt",
-  "London", "New York", "Tokyo", "Berlin", "Paris", "Amsterdam", "Zurich", "Seoul", "Singapore", "Toronto", "Sydney"
+  "London", "New York", "Tokyo", "Berlin", "Paris", "Amsterdam", "Zurich", "Seoul", "Singapore", "Toronto", "Sydney", "Diğer"
 ];
 
 const SESSION_KEY = "psymetrics_session_v2";
@@ -46,16 +46,16 @@ function escapeHtml(str) {
 }
 
 function getClientId() {
-  const k = "psymetrics_cid_v1";
+  const k = "psymetrics_cid_v2";
   try {
-    let cid = sessionStorage.getItem(k);
+    let cid = localStorage.getItem(k);
     if (!cid) {
-      cid = "c_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
-      sessionStorage.setItem(k, cid);
+      cid = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem(k, cid);
     }
     return cid;
   } catch (_) {
-    return "c_" + Math.random().toString(36).slice(2);
+    return "c_" + Math.random().toString(36).slice(2, 10);
   }
 }
 const CLIENT_ID = getClientId();
@@ -385,11 +385,12 @@ function getCurrentVisibleViewId() {
 }
 
 async function init() {
-  const dl = $("city-datalist");
+  const citySelect = $("input-city");
   CITIES.forEach((c) => {
     const opt = document.createElement("option");
     opt.value = c;
-    dl.appendChild(opt);
+    opt.textContent = c;
+    citySelect.appendChild(opt);
   });
 
   try {
@@ -494,7 +495,7 @@ async function init() {
           hint.textContent = "✓ Bu kullanıcı adı kullanılabilir.";
           hint.className = "field-hint ok";
         } else {
-          hint.textContent = "✗ Bu kullanıcı adı alınmış (sizinse 'Giriş Yap' sekmesini kullanın).";
+          hint.textContent = d.reason ? `✗ ${d.reason}` : "✗ Bu kullanıcı adı alınmış (sizinse 'Giriş Yap' sekmesini kullanın).";
           hint.className = "field-hint bad";
         }
       } catch (_) {}
@@ -565,7 +566,7 @@ async function init() {
   $("btn-start-test").addEventListener("click", () => startActiveTest());
   $("btn-prev-q").addEventListener("click", () => { if (state.currentIndex > 0) { state.currentIndex--; renderQuestion(); } });
   $("btn-next-q").addEventListener("click", () => { if (state.currentIndex < state.activeTest.questions.length - 1) { state.currentIndex++; renderQuestion(); } });
-  $("btn-finish-q").addEventListener("click", () => submitTest());
+  $("btn-finish-q").addEventListener("click", () => submitTest(false));
   $("btn-result-board").addEventListener("click", () => openLeaderboard(state.activeTest ? state.activeTest.id : "all", "world"));
   $("btn-result-another").addEventListener("click", () => showView("view-tests"));
   $("btn-board-back").addEventListener("click", () => showView(state.lastViewBeforeBoard || (state.user ? "view-tests" : "view-onboarding")));
@@ -614,6 +615,7 @@ function renderTestsGrid() {
           <span>📝 ${t.question_count} Soru/Bölüm</span>
           <span>⏱️ ${t.duration_minutes} dk</span>
           <span>📊 ${featured ? "IQ + Belge" : escapeHtml(t.metric_name)}</span>
+          <span>✅ ${t.completed_count || 0} kez yapıldı</span>
         </div>
         <button class="btn ${featured ? "btn-primary btn-lg" : "btn-outline"} btn-full" style="margin-top:12px;">Seç ve Başla →</button>
       </div>
@@ -651,6 +653,7 @@ function openBriefing(testMeta) {
     <span class="meta-chip">📝 ${testMeta.question_count} Bölüm</span>
     <span class="meta-chip">⏱️ ${testMeta.duration_minutes} Dakika</span>
     <span class="meta-chip">📊 ${escapeHtml(testMeta.metric_name)}</span>
+    <span class="meta-chip">✅ ${testMeta.completed_count || 0} kez yapıldı</span>
   `;
   $("briefing-rules").innerHTML = testMeta.rules.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
 
@@ -723,7 +726,7 @@ async function startActiveTest() {
       if (state.remainingSeconds <= 0) {
         clearInterval(state.timerInterval);
         state.timerInterval = null;
-        submitTest();
+        submitTest(true);
       }
     }, 500);
 
@@ -960,7 +963,7 @@ function renderSymbolCodingModule(q, container) {
     };
 
     box.querySelectorAll(".coding-btn").forEach((b) => {
-      b.addEventListener("click", () => handlePick(b.dataset.d, "touch"));
+      b.addEventListener("click", () => { b.blur(); handlePick(b.dataset.d, "touch"); });
     });
 
     const onKey = (e) => {
@@ -991,8 +994,19 @@ function renderSymbolCodingModule(q, container) {
   });
 }
 
-async function submitTest() {
+async function submitTest(autoExpired = false) {
   if (isSubmittingTest || !state.user || !state.activeTest) return;
+  if (!autoExpired) {
+    const missingCount = state.activeTest.questions.filter((q) => {
+      const a = state.answers[q.id];
+      if (q.type === "digit_span" || q.type === "symbol_coding") return !(a && a.done);
+      return !a;
+    }).length;
+    if (missingCount > 0) {
+      const ok = confirm(`Henüz tamamlanmamış ${missingCount} soru/bölüm var. Yine de testi bitirip hesaplamak istiyor musunuz?`);
+      if (!ok) return;
+    }
+  }
   isSubmittingTest = true;
   clearActiveModule();
   const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAtMs) / 1000));
@@ -1027,6 +1041,11 @@ async function submitTest() {
           state.timerInterval = null;
           state.lastAttemptId = data.attempt_id;
           state.lastResultData = data;
+          const finishedMeta = state.tests.find((t) => t.id === state.activeTest.id);
+          if (finishedMeta) {
+            finishedMeta.completed_count = (finishedMeta.completed_count || 0) + 1;
+            renderTestsGrid();
+          }
           state.reviewFilter = "all";
           document.querySelectorAll(".review-filters .filter-chip").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
           renderResult(data);
@@ -1656,7 +1675,7 @@ document.addEventListener("DOMContentLoaded", init);
 // Live online user count (pure RAM on server, zero DB usage) every 30s while tab is visible
 setInterval(() => {
   refreshOnlineCount();
-}, 30000);
+}, 25000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshOnlineCount();
 });

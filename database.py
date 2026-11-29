@@ -654,6 +654,70 @@ def get_user(user_id: int):
 
 
 # ---------------- ATTEMPTS & LEADERBOARD ----------------
+def get_test_completion_counts() -> dict[str, int]:
+    def _op(conn):
+        cur = conn.cursor()
+        cur.execute("SELECT test_id, COUNT(*) AS cnt FROM attempts GROUP BY test_id")
+        return {r["test_id"]: int(r["cnt"]) for r in cur.fetchall()}
+
+    return _run_with_retry(_op, retries=2)
+
+
+def _compute_unique_rankings(cur, test_id: str, user_id: int, city: str) -> dict:
+    """Compute world & city rank/total based on each participant's BEST attempt on this test."""
+    cur.execute(
+        """
+        WITH best AS (
+            SELECT
+                a.user_id,
+                a.id AS attempt_id,
+                a.iq_score,
+                a.duration_seconds,
+                u.city,
+                ROW_NUMBER() OVER (
+                    PARTITION BY a.user_id
+                    ORDER BY a.iq_score DESC, a.duration_seconds ASC, a.id ASC
+                ) AS rn
+            FROM attempts a
+            JOIN users u ON u.id = a.user_id
+            WHERE a.test_id = ?
+        ),
+        top_per_user AS (
+            SELECT user_id, attempt_id, iq_score, duration_seconds, city
+            FROM best
+            WHERE rn = 1
+        )
+        SELECT
+            (SELECT COUNT(*) FROM top_per_user) AS world_total,
+            (SELECT COUNT(*) FROM top_per_user t
+             WHERE t.iq_score > me.iq_score
+                OR (t.iq_score = me.iq_score AND t.duration_seconds < me.duration_seconds)
+                OR (t.iq_score = me.iq_score AND t.duration_seconds = me.duration_seconds AND t.attempt_id < me.attempt_id)
+            ) + 1 AS world_rank,
+            (SELECT COUNT(*) FROM top_per_user WHERE LOWER(city) = LOWER(?)) AS city_total,
+            (SELECT COUNT(*) FROM top_per_user t
+             WHERE LOWER(t.city) = LOWER(?)
+               AND (
+                   t.iq_score > me.iq_score
+                   OR (t.iq_score = me.iq_score AND t.duration_seconds < me.duration_seconds)
+                   OR (t.iq_score = me.iq_score AND t.duration_seconds = me.duration_seconds AND t.attempt_id < me.attempt_id)
+               )
+            ) + 1 AS city_rank
+        FROM top_per_user me
+        WHERE me.user_id = ?
+        """,
+        (test_id, city, city, user_id),
+    )
+    row = cur.fetchone()
+    if not row:
+        return {"world_rank": 1, "world_total": 1, "city_rank": 1, "city_total": 1, "city": city}
+    return {
+        "world_rank": int(row["world_rank"]),
+        "world_total": int(row["world_total"]),
+        "city_rank": int(row["city_rank"]),
+        "city_total": int(row["city_total"]),
+        "city": city,
+    }
 def save_attempt_and_get_rankings(
     user_id: int,
     test_id: str,
@@ -693,42 +757,7 @@ def save_attempt_and_get_rankings(
         cur.execute("SELECT city FROM users WHERE id = ?", (user_id,))
         u_row = cur.fetchone()
         city = u_row["city"] if u_row else ""
-
-        cur.execute("SELECT COUNT(*) AS cnt FROM attempts WHERE test_id = ?", (test_id,))
-        world_total = cur.fetchone()["cnt"]
-
-        cur.execute("""
-            SELECT COUNT(*) AS better
-            FROM attempts
-            WHERE test_id = ?
-              AND (iq_score > ? OR (iq_score = ? AND duration_seconds < ?) OR (iq_score = ? AND duration_seconds = ? AND id < ?))
-        """, (test_id, iq_score, iq_score, duration_seconds, iq_score, duration_seconds, attempt_id))
-        world_rank = cur.fetchone()["better"] + 1
-
-        cur.execute("""
-            SELECT COUNT(*) AS cnt
-            FROM attempts a
-            JOIN users u ON u.id = a.user_id
-            WHERE a.test_id = ? AND LOWER(u.city) = LOWER(?)
-        """, (test_id, city))
-        city_total = cur.fetchone()["cnt"]
-
-        cur.execute("""
-            SELECT COUNT(*) AS better
-            FROM attempts a
-            JOIN users u ON u.id = a.user_id
-            WHERE a.test_id = ? AND LOWER(u.city) = LOWER(?)
-              AND (a.iq_score > ? OR (a.iq_score = ? AND a.duration_seconds < ?) OR (a.iq_score = ? AND a.duration_seconds = ? AND a.id < ?))
-        """, (test_id, city, iq_score, iq_score, duration_seconds, iq_score, duration_seconds, attempt_id))
-        city_rank = cur.fetchone()["better"] + 1
-
-        rankings = {
-            "world_rank": world_rank,
-            "world_total": world_total,
-            "city_rank": city_rank,
-            "city_total": city_total,
-            "city": city,
-        }
+        rankings = _compute_unique_rankings(cur, test_id, user_id, city)
         return attempt_id, rankings
 
     return _run_with_retry(_op, retries=2)
@@ -760,7 +789,7 @@ def get_rankings_for_attempt(attempt_id: int):
     def _op(conn):
         cur = conn.cursor()
         cur.execute("""
-            SELECT a.id, a.test_id, a.iq_score, a.duration_seconds, u.city, u.username
+            SELECT a.user_id, a.test_id, u.city
             FROM attempts a
             JOIN users u ON u.id = a.user_id
             WHERE a.id = ?
@@ -768,43 +797,7 @@ def get_rankings_for_attempt(attempt_id: int):
         target = cur.fetchone()
         if not target:
             return None
-        test_id, iq, dur, city = target["test_id"], target["iq_score"], target["duration_seconds"], target["city"]
-
-        cur.execute("SELECT COUNT(*) AS cnt FROM attempts WHERE test_id = ?", (test_id,))
-        world_total = cur.fetchone()["cnt"]
-
-        cur.execute("""
-            SELECT COUNT(*) AS better
-            FROM attempts
-            WHERE test_id = ?
-              AND (iq_score > ? OR (iq_score = ? AND duration_seconds < ?) OR (iq_score = ? AND duration_seconds = ? AND id < ?))
-        """, (test_id, iq, iq, dur, iq, dur, attempt_id))
-        world_rank = cur.fetchone()["better"] + 1
-
-        cur.execute("""
-            SELECT COUNT(*) AS cnt
-            FROM attempts a
-            JOIN users u ON u.id = a.user_id
-            WHERE a.test_id = ? AND LOWER(u.city) = LOWER(?)
-        """, (test_id, city))
-        city_total = cur.fetchone()["cnt"]
-
-        cur.execute("""
-            SELECT COUNT(*) AS better
-            FROM attempts a
-            JOIN users u ON u.id = a.user_id
-            WHERE a.test_id = ? AND LOWER(u.city) = LOWER(?)
-              AND (a.iq_score > ? OR (a.iq_score = ? AND a.duration_seconds < ?) OR (a.iq_score = ? AND a.duration_seconds = ? AND a.id < ?))
-        """, (test_id, city, iq, iq, dur, iq, dur, attempt_id))
-        city_rank = cur.fetchone()["better"] + 1
-
-        return {
-            "world_rank": world_rank,
-            "world_total": world_total,
-            "city_rank": city_rank,
-            "city_total": city_total,
-            "city": city,
-        }
+        return _compute_unique_rankings(cur, target["test_id"], target["user_id"], target["city"])
 
     return _run_with_retry(_op, retries=2)
 
@@ -823,7 +816,7 @@ def get_leaderboard(test_id: str = "all", city: str = "", limit: int = 100):
             params.append(city.strip())
         where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
 
-        part_col = "a.user_id" if is_all else "a.user_id, a.test_id"
+        part_col = "a.user_id, a.test_id"
         rank_order = (
             "a.percentile DESC, a.iq_score DESC, a.duration_seconds ASC, a.id ASC"
             if is_all
