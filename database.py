@@ -6,6 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "iq_platform.db")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 
 AGE_GROUPS = [
     ("14-17", 14, 17),
@@ -51,7 +52,49 @@ def _tr_fold(s: str) -> str:
     return (s or "").replace("İ", "i").replace("I", "ı").lower()
 
 
+class _PgCursorWrap:
+    def __init__(self, cur):
+        self._cur = cur
+        self.lastrowid = None
+
+    def execute(self, sql: str, params=()):
+        q = sql.replace("?", "%s").replace("COLLATE TR_NOCASE", "").replace("COLLATE NOCASE", "")
+        is_insert = q.lstrip().upper().startswith("INSERT") and "RETURNING" not in q.upper() and "ON CONFLICT" not in q.upper()
+        if is_insert and "INTO users" in q or (is_insert and "INTO attempts" in q):
+            q = q.rstrip().rstrip(";") + " RETURNING id"
+        self._cur.execute(q, params)
+        if is_insert and self._cur.description:
+            row = self._cur.fetchone()
+            self.lastrowid = row["id"] if row else None
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+
+class _PgConnWrap:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def cursor(self):
+        import psycopg2.extras
+        return _PgCursorWrap(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
 def get_connection():
+    if DATABASE_URL:
+        import psycopg2
+        url = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+        return _PgConnWrap(psycopg2.connect(url))
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -63,70 +106,122 @@ def init_db():
     conn = get_connection()
     cur = conn.cursor()
 
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            password_hash TEXT NOT NULL DEFAULT '',
-            city TEXT NOT NULL,
-            country TEXT NOT NULL DEFAULT 'Türkiye',
-            age INTEGER NOT NULL DEFAULT 22,
-            age_group TEXT NOT NULL DEFAULT '18-24',
-            created_at TEXT NOT NULL
-        );
-    """)
+    if DATABASE_URL:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL,
+                country TEXT NOT NULL DEFAULT 'Türkiye',
+                age INTEGER NOT NULL DEFAULT 22,
+                age_group TEXT NOT NULL DEFAULT '18-24',
+                created_at TEXT NOT NULL
+            );
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS attempts (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                test_id TEXT NOT NULL,
+                test_name TEXT NOT NULL,
+                raw_score INTEGER NOT NULL,
+                total_questions INTEGER NOT NULL,
+                weighted_score DOUBLE PRECISION NOT NULL,
+                max_weighted_score DOUBLE PRECISION NOT NULL,
+                iq_score INTEGER NOT NULL,
+                percentile DOUBLE PRECISION NOT NULL,
+                classification TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                domain_breakdown TEXT NOT NULL,
+                completed_at TEXT NOT NULL
+            );
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS age_norms (
+                metric TEXT NOT NULL,
+                age_group TEXT NOT NULL,
+                prior_mean DOUBLE PRECISION NOT NULL,
+                prior_sd DOUBLE PRECISION NOT NULL,
+                prior_n INTEGER NOT NULL,
+                live_n INTEGER NOT NULL DEFAULT 0,
+                live_sum DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                live_sum_sq DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                PRIMARY KEY (metric, age_group)
+            );
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS item_stats (
+                question_id TEXT PRIMARY KEY,
+                attempts_count INTEGER NOT NULL DEFAULT 0,
+                correct_count INTEGER NOT NULL DEFAULT 0
+            );
+        """)
+    else:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL,
+                country TEXT NOT NULL DEFAULT 'Türkiye',
+                age INTEGER NOT NULL DEFAULT 22,
+                age_group TEXT NOT NULL DEFAULT '18-24',
+                created_at TEXT NOT NULL
+            );
+        """)
 
-    # Backward-compatible migration if existing DB lacks age or password_hash columns
-    cur.execute("PRAGMA table_info(users)")
-    cols = {r["name"] for r in cur.fetchall()}
-    if "age" not in cols:
-        cur.execute("ALTER TABLE users ADD COLUMN age INTEGER NOT NULL DEFAULT 22")
-    if "age_group" not in cols:
-        cur.execute("ALTER TABLE users ADD COLUMN age_group TEXT NOT NULL DEFAULT '18-24'")
-    if "password_hash" not in cols:
-        cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
+        # Backward-compatible migration if existing DB lacks age or password_hash columns
+        cur.execute("PRAGMA table_info(users)")
+        cols = {r["name"] for r in cur.fetchall()}
+        if "age" not in cols:
+            cur.execute("ALTER TABLE users ADD COLUMN age INTEGER NOT NULL DEFAULT 22")
+        if "age_group" not in cols:
+            cur.execute("ALTER TABLE users ADD COLUMN age_group TEXT NOT NULL DEFAULT '18-24'")
+        if "password_hash" not in cols:
+            cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
 
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS attempts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            test_id TEXT NOT NULL,
-            test_name TEXT NOT NULL,
-            raw_score INTEGER NOT NULL,
-            total_questions INTEGER NOT NULL,
-            weighted_score REAL NOT NULL,
-            max_weighted_score REAL NOT NULL,
-            iq_score INTEGER NOT NULL,
-            percentile REAL NOT NULL,
-            classification TEXT NOT NULL,
-            duration_seconds INTEGER NOT NULL,
-            domain_breakdown TEXT NOT NULL,
-            completed_at TEXT NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-    """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                test_id TEXT NOT NULL,
+                test_name TEXT NOT NULL,
+                raw_score INTEGER NOT NULL,
+                total_questions INTEGER NOT NULL,
+                weighted_score REAL NOT NULL,
+                max_weighted_score REAL NOT NULL,
+                iq_score INTEGER NOT NULL,
+                percentile REAL NOT NULL,
+                classification TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                domain_breakdown TEXT NOT NULL,
+                completed_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+        """)
 
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS age_norms (
-            metric TEXT NOT NULL,
-            age_group TEXT NOT NULL,
-            prior_mean REAL NOT NULL,
-            prior_sd REAL NOT NULL,
-            prior_n INTEGER NOT NULL,
-            live_n INTEGER NOT NULL DEFAULT 0,
-            live_sum REAL NOT NULL DEFAULT 0.0,
-            live_sum_sq REAL NOT NULL DEFAULT 0.0,
-            PRIMARY KEY (metric, age_group)
-        );
-    """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS age_norms (
+                metric TEXT NOT NULL,
+                age_group TEXT NOT NULL,
+                prior_mean REAL NOT NULL,
+                prior_sd REAL NOT NULL,
+                prior_n INTEGER NOT NULL,
+                live_n INTEGER NOT NULL DEFAULT 0,
+                live_sum REAL NOT NULL DEFAULT 0.0,
+                live_sum_sq REAL NOT NULL DEFAULT 0.0,
+                PRIMARY KEY (metric, age_group)
+            );
+        """)
 
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS item_stats (
-            question_id TEXT PRIMARY KEY,
-            attempts_count INTEGER NOT NULL DEFAULT 0,
-            correct_count INTEGER NOT NULL DEFAULT 0
-        );
-    """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS item_stats (
+                question_id TEXT PRIMARY KEY,
+                attempts_count INTEGER NOT NULL DEFAULT 0,
+                correct_count INTEGER NOT NULL DEFAULT 0
+            );
+        """)
 
     # Seed literature priors (and sync prior_mean/prior_sd if live_n == 0)
     for metric, ag, pm, psd, pn in INITIAL_AGE_NORMS:
