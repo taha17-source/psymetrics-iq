@@ -1,5 +1,7 @@
+import hashlib
 import math
 import os
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 
@@ -65,6 +67,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL DEFAULT '',
             city TEXT NOT NULL,
             country TEXT NOT NULL DEFAULT 'Türkiye',
             age INTEGER NOT NULL DEFAULT 22,
@@ -73,13 +76,15 @@ def init_db():
         );
     """)
 
-    # Backward-compatible migration if existing DB lacks age columns
+    # Backward-compatible migration if existing DB lacks age or password_hash columns
     cur.execute("PRAGMA table_info(users)")
     cols = {r["name"] for r in cur.fetchall()}
     if "age" not in cols:
         cur.execute("ALTER TABLE users ADD COLUMN age INTEGER NOT NULL DEFAULT 22")
     if "age_group" not in cols:
         cur.execute("ALTER TABLE users ADD COLUMN age_group TEXT NOT NULL DEFAULT '18-24'")
+    if "password_hash" not in cols:
+        cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS attempts (
@@ -240,19 +245,34 @@ def check_username_available(username: str) -> bool:
     return row is None
 
 
-def register_user(username: str, city: str, age: int = 22, country: str = "Türkiye"):
+def _hash_password(password: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(12)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 60000)
+    return f"{salt}${dk.hex()}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    if not stored_hash or "$" not in stored_hash:
+        return False
+    salt, expected = stored_hash.split("$", 1)
+    actual = _hash_password(password, salt).split("$", 1)[1]
+    return secrets.compare_digest(actual, expected)
+
+
+def register_user(username: str, city: str, age: int = 22, password: str = "", country: str = "Türkiye"):
     username = username.strip()
     city = city.strip()
     age = max(10, min(100, int(age)))
     age_group = get_age_group(age)
     country = country.strip() or "Türkiye"
+    pw_hash = _hash_password(password) if password else ""
     now = datetime.now(timezone.utc).isoformat()
     conn = get_connection()
     cur = conn.cursor()
     try:
         cur.execute(
-            "INSERT INTO users (username, city, country, age, age_group, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (username, city, country, age, age_group, now),
+            "INSERT INTO users (username, password_hash, city, country, age, age_group, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (username, pw_hash, city, country, age, age_group, now),
         )
         user_id = cur.lastrowid
         conn.commit()
@@ -261,6 +281,29 @@ def register_user(username: str, city: str, age: int = 22, country: str = "Türk
         return None
     finally:
         conn.close()
+
+
+def login_user(username: str, password: str):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, username, password_hash, city, country, age, age_group, created_at FROM users WHERE username = ? COLLATE NOCASE",
+        (username.strip(),),
+    )
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return None
+    if not _verify_password(password, row["password_hash"]):
+        return False
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "city": row["city"],
+        "country": row["country"],
+        "age": row["age"],
+        "age_group": row["age_group"],
+    }
 
 
 def get_user(user_id: int):

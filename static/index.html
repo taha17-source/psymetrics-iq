@@ -18,6 +18,7 @@
     </div>
     <div class="topbar-actions">
       <div id="user-pill" class="user-pill hidden"></div>
+      <button id="btn-logout" class="btn btn-ghost btn-sm hidden" style="margin:0;">Çıkış</button>
       <button id="btn-nav-exam-calc" class="btn btn-outline">🧮 Bileşik IQ</button>
       <button id="btn-nav-leaderboard" class="btn btn-outline">🏆 Liderlik Tablosu</button>
     </div>
@@ -35,30 +36,43 @@
           <strong>AI Venox Gf-24</strong> testi.
         </p>
 
+        <div class="auth-tabs">
+          <button type="button" id="tab-register" class="auth-tab active">Yeni Hesap Aç</button>
+          <button type="button" id="tab-login" class="auth-tab">Mevcut Hesaba Giriş</button>
+        </div>
+
         <form id="onboarding-form" class="form-grid" autocomplete="off">
           <div class="field">
-            <label for="input-username">Benzersiz Kullanıcı Adı</label>
+            <label for="input-username">Kullanıcı Adı</label>
             <input type="text" id="input-username" placeholder="Örn: taha_venox" minlength="2" maxlength="28" required />
             <div id="username-status" class="field-hint">Herkeste farklı olmalıdır.</div>
           </div>
 
           <div class="field">
-            <label for="input-city">Şehir (Sıralama İçin)</label>
-            <input type="text" id="input-city" list="city-datalist" minlength="2" placeholder="Şehir seçin veya yazın (Örn: İstanbul)" required />
-            <datalist id="city-datalist"></datalist>
-            <div class="field-hint">Hem Dünya hem seçtiğiniz şehir sıralamasında yer alırsınız.</div>
+            <label for="input-password">Şifre / PIN (En az 4 karakter)</label>
+            <input type="password" id="input-password" placeholder="Örn: 1234 veya şifreniz" minlength="4" maxlength="40" required />
+            <div class="field-hint" id="password-hint">Hesabınıza daha sonra tekrar girebilmeniz için gereklidir.</div>
           </div>
 
-          <div class="field">
-            <label for="input-age">Yaş (Dinamik Yaş-Grubu Normu İçin)</label>
-            <input type="number" id="input-age" min="10" max="100" placeholder="Örn: 22" required />
-            <div class="field-hint">Kendi yaş grubunuzun bilimsel normlarına göre değerlendirilirsiniz.</div>
+          <div id="register-only-fields" class="form-grid">
+            <div class="field">
+              <label for="input-city">Şehir (Sıralama İçin)</label>
+              <input type="text" id="input-city" list="city-datalist" minlength="2" placeholder="Şehir seçin veya yazın (Örn: İstanbul)" required />
+              <datalist id="city-datalist"></datalist>
+              <div class="field-hint">Hem Dünya hem seçtiğiniz şehir sıralamasında yer alırsınız.</div>
+            </div>
+
+            <div class="field">
+              <label for="input-age">Yaş (Dinamik Yaş-Grubu Normu İçin)</label>
+              <input type="number" id="input-age" min="10" max="100" placeholder="Örn: 22" required />
+              <div class="field-hint">Kendi yaş grubunuzun bilimsel normlarına göre değerlendirilirsiniz.</div>
+            </div>
           </div>
 
           <div id="onboarding-error" class="error-box hidden"></div>
 
           <div class="form-actions">
-            <button type="submit" id="btn-continue" class="btn btn-primary btn-lg">Test Seçimine Geç →</button>
+            <button type="submit" id="btn-continue" class="btn btn-primary btn-lg">Hesap Aç ve Devam Et →</button>
             <button type="button" id="btn-hero-leaderboard" class="btn btn-ghost">Liderlik Tablosunu İncele</button>
           </div>
         </form>
@@ -120,6 +134,7 @@
 
     <!-- 4. AKTİF TEST EKRANI -->
     <section id="view-quiz" class="view hidden">
+      <button id="btn-exit-quiz" class="btn btn-ghost btn-sm">← Testten Çık</button>
       <div class="quiz-header card">
         <div>
           <div id="quiz-test-title" class="quiz-title"></div>

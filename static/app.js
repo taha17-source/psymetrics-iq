@@ -44,12 +44,74 @@ function clearActiveModule() {
   }
 }
 
-function showView(viewId) {
+let authMode = "register"; // "register" | "login"
+const SESSION_KEY = "psymetrics_user_v1";
+
+function saveSession(user) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(user)); } catch (_) {}
+}
+
+function clearSession() {
+  try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+}
+
+function applyLoggedInUser(user) {
+  state.user = user;
+  saveSession(user);
+  $("user-pill").textContent = `👤 ${user.username} · 📍 ${user.city}`;
+  $("user-pill").classList.remove("hidden");
+  $("btn-logout").classList.remove("hidden");
+}
+
+function logoutUser() {
+  clearActiveModule();
+  clearInterval(state.timerInterval);
+  state.timerInterval = null;
+  state.user = null;
+  clearSession();
+  $("user-pill").classList.add("hidden");
+  $("btn-logout").classList.add("hidden");
+  showView("view-onboarding");
+}
+
+function showView(viewId, pushHistory = true) {
   if (viewId !== "view-quiz") clearActiveModule();
   document.querySelectorAll(".view").forEach((v) => v.classList.add("hidden"));
   $(viewId).classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
+  if (pushHistory) {
+    try {
+      const curState = history.state;
+      if (!curState || curState.view !== viewId) {
+        history.pushState({ view: viewId }, "", `#${viewId.replace("view-", "")}`);
+      }
+    } catch (_) {}
+  }
 }
+
+// Handle mobile hardware/swipe Back button inside SPA instead of exiting site
+window.addEventListener("popstate", (e) => {
+  const targetView = (e.state && e.state.view) || (state.user ? "view-tests" : "view-onboarding");
+  if (state.timerInterval) {
+    const leave = confirm("Test devam ediyor. Çıkmak istediğinize emin misiniz?");
+    if (!leave) {
+      history.pushState({ view: "view-quiz" }, "", "#quiz");
+      return;
+    }
+    clearInterval(state.timerInterval);
+    state.timerInterval = null;
+    clearActiveModule();
+  }
+  if (targetView === "view-quiz" || (targetView === "view-briefing" && !state.selectedTestMeta)) {
+    showView(state.user ? "view-tests" : "view-onboarding", false);
+    return;
+  }
+  if (targetView === "view-tests" && !state.user) {
+    showView("view-onboarding", false);
+    return;
+  }
+  showView(targetView, false);
+});
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -257,12 +319,66 @@ async function init() {
     errBox.classList.remove("hidden");
   }
 
-  // Username live uniqueness check (race-condition safe)
+  // Auth tab switching (Kayıt Ol / Giriş Yap)
+  const setAuthMode = (mode) => {
+    authMode = mode;
+    const isReg = mode === "register";
+    $("tab-register").classList.toggle("active", isReg);
+    $("tab-login").classList.toggle("active", !isReg);
+    $("register-only-fields").classList.toggle("hidden", !isReg);
+    $("input-city").required = isReg;
+    $("input-age").required = isReg;
+    $("btn-continue").textContent = isReg ? "Hesap Aç ve Devam Et →" : "Giriş Yap ve Devam Et →";
+    $("username-status").textContent = isReg ? "Herkeste farklı olmalıdır." : "Daha önce açtığınız kullanıcı adını girin.";
+    $("username-status").className = "field-hint";
+    $("onboarding-error").classList.add("hidden");
+  };
+  $("tab-register").addEventListener("click", () => setAuthMode("register"));
+  $("tab-login").addEventListener("click", () => setAuthMode("login"));
+  $("btn-logout").addEventListener("click", () => logoutUser());
+  $("btn-exit-quiz").addEventListener("click", () => {
+    if (confirm("Testten çıkmak istediğinize emin misiniz? Mevcut ilerlemeniz kaydedilmeyecek.")) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+      clearActiveModule();
+      showView("view-tests");
+    }
+  });
+
+  // Auto-restore saved account from localStorage if still valid on server
+  try {
+    const savedRaw = localStorage.getItem(SESSION_KEY);
+    if (savedRaw) {
+      const saved = JSON.parse(savedRaw);
+      if (saved && saved.id) {
+        const meRes = await fetch(`/api/me?user_id=${encodeURIComponent(saved.id)}`);
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          if (meData.user) {
+            applyLoggedInUser(meData.user);
+            history.replaceState({ view: "view-tests" }, "", "#tests");
+            showView("view-tests", false);
+          }
+        } else {
+          clearSession();
+        }
+      }
+    } else {
+      history.replaceState({ view: "view-onboarding" }, "", "#onboarding");
+    }
+  } catch (_) {}
+
+  // Username live uniqueness check (only in register mode)
   let checkTimer = null;
   $("input-username").addEventListener("input", (e) => {
     const val = e.target.value.trim();
     const hint = $("username-status");
     clearTimeout(checkTimer);
+    if (authMode !== "register") {
+      hint.textContent = "Daha önce açtığınız kullanıcı adını girin.";
+      hint.className = "field-hint";
+      return;
+    }
     if (val.length < 2) {
       hint.textContent = "En az 2 karakter olmalıdır.";
       hint.className = "field-hint";
@@ -274,12 +390,12 @@ async function init() {
         const r = await fetch(`/api/check-username?username=${encodeURIComponent(reqVal)}`);
         if (!r.ok) return;
         const d = await r.json();
-        if ($("input-username").value.trim() !== reqVal) return;
+        if ($("input-username").value.trim() !== reqVal || authMode !== "register") return;
         if (d.available) {
           hint.textContent = "✓ Bu kullanıcı adı kullanılabilir.";
           hint.className = "field-hint ok";
         } else {
-          hint.textContent = "✗ Bu kullanıcı adı alınmış, başka bir ad seçin.";
+          hint.textContent = "✗ Bu kullanıcı adı alınmış (sizinse 'Mevcut Hesaba Giriş' sekmesini kullanın).";
           hint.className = "field-hint bad";
         }
       } catch (_) {}
@@ -291,6 +407,7 @@ async function init() {
     const btn = $("btn-continue");
     if (btn.disabled) return;
     const username = $("input-username").value.trim();
+    const password = $("input-password").value;
     const city = $("input-city").value.trim();
     const age = parseInt($("input-age").value, 10);
     const errBox = $("onboarding-error");
@@ -298,20 +415,20 @@ async function init() {
 
     btn.disabled = true;
     try {
-      const r = await fetch("/api/register", {
+      const endpoint = authMode === "login" ? "/api/login" : "/api/register";
+      const payload = authMode === "login" ? { username, password } : { username, password, city, age };
+      const r = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, city, age }),
+        body: JSON.stringify(payload),
       });
       const d = await r.json();
       if (!r.ok) {
-        errBox.textContent = d.error || "Kayıt başarısız.";
+        errBox.textContent = d.error || "İşlem başarısız.";
         errBox.classList.remove("hidden");
         return;
       }
-      state.user = d.user;
-      $("user-pill").textContent = `👤 ${state.user.username} · 📍 ${state.user.city}`;
-      $("user-pill").classList.remove("hidden");
+      applyLoggedInUser(d.user);
       showView("view-tests");
     } catch (_) {
       errBox.textContent = "Bağlantı hatası oluştu. Lütfen tekrar deneyin.";

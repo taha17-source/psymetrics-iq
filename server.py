@@ -43,6 +43,17 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             avail = database.check_username_available(username)
             return self._send_json(200, {"available": avail})
 
+        if path == "/api/me":
+            raw_id = qs.get("user_id", [""])[0]
+            try:
+                uid = int(raw_id)
+            except (TypeError, ValueError):
+                return self._send_json(400, {"error": "Geçersiz kullanıcı kimliği."})
+            user = database.get_user(uid)
+            if not user:
+                return self._send_json(404, {"error": "Hesap bulunamadı."})
+            return self._send_json(200, {"user": user})
+
         if path == "/api/tests":
             return self._send_json(200, {
                 "tests": tests_data.get_public_test_list(),
@@ -81,6 +92,7 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                 return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
 
             username = str(body.get("username") or "").strip()
+            password = str(body.get("password") or "")
             city = str(body.get("city") or "").strip()
             try:
                 age = int(body.get("age", 22))
@@ -90,15 +102,37 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
 
             if len(username) < 2 or len(username) > 28:
                 return self._send_json(400, {"error": "Kullanıcı adı 2–28 karakter arasında olmalıdır."})
+            if len(password) < 4:
+                return self._send_json(400, {"error": "Şifre/PIN en az 4 karakter olmalıdır."})
             if len(city) < 2:
                 return self._send_json(400, {"error": "Lütfen geçerli bir şehir seçin veya yazın."})
             if age < 10 or age > 100:
                 return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (10–100)."})
 
-            user = database.register_user(username, city, age, country)
+            user = database.register_user(username, city, age, password, country)
             if not user:
-                return self._send_json(409, {"error": "Bu kullanıcı adı zaten alınmış. Lütfen farklı bir kullanıcı adı seçin."})
+                return self._send_json(409, {"error": "Bu kullanıcı adı zaten alınmış. Kendi hesabınızsa 'Giriş Yap' sekmesinden girin."})
             return self._send_json(201, {"user": user})
+
+        if path == "/api/login":
+            try:
+                body = self._read_json_body()
+            except Exception:
+                return self._send_json(400, {"error": "Geçersiz JSON verisi."})
+            if not isinstance(body, dict):
+                return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
+
+            username = str(body.get("username") or "").strip()
+            password = str(body.get("password") or "")
+            if len(username) < 2 or len(password) < 4:
+                return self._send_json(400, {"error": "Kullanıcı adı ve şifrenizi girin."})
+
+            res = database.login_user(username, password)
+            if res is None:
+                return self._send_json(404, {"error": "Bu kullanıcı adı bulunamadı. Önce 'Kayıt Ol' sekmesinden hesap açın."})
+            if res is False:
+                return self._send_json(401, {"error": "Şifre/PIN hatalı."})
+            return self._send_json(200, {"user": res})
 
         if path == "/api/submit":
             try:
