@@ -45,10 +45,36 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function getClientId() {
+  const k = "psymetrics_cid_v1";
+  try {
+    let cid = sessionStorage.getItem(k);
+    if (!cid) {
+      cid = "c_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem(k, cid);
+    }
+    return cid;
+  } catch (_) {
+    return "c_" + Math.random().toString(36).slice(2);
+  }
+}
+const CLIENT_ID = getClientId();
+
 function authHeaders(extra = {}) {
-  const h = { ...extra };
+  const h = { "X-Client-Id": CLIENT_ID, ...extra };
   if (state.token) h["Authorization"] = `Bearer ${state.token}`;
   return h;
+}
+
+async function refreshOnlineCount() {
+  if (document.visibilityState && document.visibilityState !== "visible") return;
+  try {
+    const r = await fetch(`/api/online?cid=${encodeURIComponent(CLIENT_ID)}`, { headers: { "X-Client-Id": CLIENT_ID } });
+    if (!r.ok) return;
+    const d = await r.json();
+    const el = $("online-count");
+    if (el && typeof d.online === "number") el.textContent = String(d.online);
+  } catch (_) {}
 }
 
 let activeModuleCleanup = null;
@@ -405,14 +431,18 @@ async function init() {
     }
   });
 
-  // Restore token-authenticated session
+  // Restore token-authenticated session (never wipe session on temporary 502/503 wake-up!)
   try {
     const savedRaw = localStorage.getItem(SESSION_KEY);
     if (savedRaw) {
       const saved = JSON.parse(savedRaw);
       if (saved && saved.token) {
         state.token = saved.token;
-        const meRes = await fetch("/api/me", { headers: authHeaders() });
+        let meRes = await fetch("/api/me", { headers: authHeaders() });
+        if (meRes.status === 502 || meRes.status === 503 || meRes.status === 504) {
+          await new Promise((r) => setTimeout(r, 1200));
+          meRes = await fetch("/api/me", { headers: authHeaders() });
+        }
         if (meRes.ok) {
           const meData = await meRes.json();
           if (meData.user) {
@@ -420,15 +450,22 @@ async function init() {
             history.replaceState({ view: "view-tests" }, "", "#tests");
             showView("view-tests", false);
           }
-        } else {
+        } else if (meRes.status === 401) {
           state.token = null;
           clearSession();
+        } else if (saved.user) {
+          // Keep cached user view if DB is momentarily waking up
+          applyLoggedInUser(saved.user, saved.token);
+          history.replaceState({ view: "view-tests" }, "", "#tests");
+          showView("view-tests", false);
         }
       }
     } else {
       history.replaceState({ view: "view-onboarding" }, "", "#onboarding");
     }
   } catch (_) {}
+
+  refreshOnlineCount();
 
   // Live username check
   let checkTimer = null;
@@ -960,42 +997,67 @@ async function submitTest() {
   clearActiveModule();
   const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAtMs) / 1000));
   const finishBtn = $("btn-finish-q");
-  if (finishBtn) finishBtn.disabled = true;
+  const prevLabel = finishBtn ? finishBtn.textContent : "Bitir ✓";
+  if (finishBtn) {
+    finishBtn.disabled = true;
+    finishBtn.textContent = "Kaydediliyor...";
+  }
+
+  const payload = JSON.stringify({
+    test_id: state.activeTest.id,
+    answers: state.answers,
+    duration_seconds: durationSeconds,
+    psi_input_mode: state.psiInputMode,
+  });
 
   try {
-    const res = await fetch("/api/submit", {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        test_id: state.activeTest.id,
-        answers: state.answers,
-        duration_seconds: durationSeconds,
-        psi_input_mode: state.psiInputMode,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 401) {
-        alert("Oturumunuzun süresi dolmuş. Lütfen tekrar giriş yapın.");
-        logoutUser();
-        return;
+    let lastErrorMsg = "Sunucuya bağlanılamadı. Lütfen tekrar deneyin.";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch("/api/submit", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: payload,
+        });
+        let data = {};
+        try { data = await res.json(); } catch (_) {}
+
+        if (res.ok) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+          state.lastAttemptId = data.attempt_id;
+          state.lastResultData = data;
+          state.reviewFilter = "all";
+          document.querySelectorAll(".review-filters .filter-chip").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+          renderResult(data);
+          showView("view-result");
+          return;
+        }
+        if (res.status === 401) {
+          alert("Oturumunuzun süresi dolmuş. Lütfen tekrar giriş yapın.");
+          logoutUser();
+          return;
+        }
+        lastErrorMsg = data.error || "Sonuç kaydedilirken bir hata oluştu.";
+        if (attempt < 2 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((r) => setTimeout(r, 1400 * (attempt + 1)));
+          continue;
+        }
+        break;
+      } catch (_) {
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 1400 * (attempt + 1)));
+          continue;
+        }
       }
-      alert(data.error || "Sonuç kaydedilirken bir hata oluştu.");
-      return;
     }
-    clearInterval(state.timerInterval);
-    state.timerInterval = null;
-    state.lastAttemptId = data.attempt_id;
-    state.lastResultData = data;
-    state.reviewFilter = "all";
-    document.querySelectorAll(".review-filters .filter-chip").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
-    renderResult(data);
-    showView("view-result");
-  } catch (_) {
-    alert("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
+    alert(lastErrorMsg);
   } finally {
     isSubmittingTest = false;
-    if (finishBtn) finishBtn.disabled = false;
+    if (finishBtn) {
+      finishBtn.disabled = false;
+      finishBtn.textContent = prevLabel;
+    }
   }
 }
 
@@ -1207,12 +1269,12 @@ function downloadCertificatePNG() {
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 28px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText(u.username, 122, 298);
+  ctx.fillText(u.username, 122, 298, 410);
   ctx.font = "600 24px 'Segoe UI', Arial, sans-serif";
   ctx.fillText(`${u.city}  ·  ${u.age_group} Yaş`, 560, 298);
   ctx.fillStyle = "#38bdf8";
   ctx.font = "600 21px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText(d.test_name, 310, 326);
+  ctx.fillText(d.test_name, 310, 326, 780);
 
   // Main Score Card
   ctx.fillStyle = "rgba(15, 23, 42, 0.95)";
@@ -1579,7 +1641,7 @@ function calculateExamIQ() {
   $("exam-res-empty").classList.add("hidden");
   $("exam-res-body").classList.remove("hidden");
   $("exam-res-iq").textContent = finalIQ;
-  $("exam-res-range").textContent = `Tahmini Aralık: ${Math.max(60, finalIQ - combinedSem)} – ${Math.min(150, finalIQ + combinedSem)} (±${combinedSem})`;
+  $("exam-res-range").textContent = `Tahmini Aralık: ${finalIQ - combinedSem} – ${finalIQ + combinedSem} (±${combinedSem} puan)`;
   $("exam-res-bell").innerHTML = renderBellCurveSVG(finalIQ);
   $("exam-res-details").innerHTML = items.map((it) => `
     <div class="index-chip">
@@ -1591,9 +1653,23 @@ function calculateExamIQ() {
 
 document.addEventListener("DOMContentLoaded", init);
 
-// Keep Render Free server awake while taking a test (every 2 min)
+// Live online user count (pure RAM on server, zero DB usage) every 30s while tab is visible
+setInterval(() => {
+  refreshOnlineCount();
+}, 30000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshOnlineCount();
+});
+
+// Keep both Render server and Neon DB awake while user is actively taking a test (every 2 min)
 setInterval(() => {
   if (state.timerInterval) {
-    fetch("/api/tests").catch(() => {});
+    fetch(`/api/ping?cid=${encodeURIComponent(CLIENT_ID)}`, { headers: { "X-Client-Id": CLIENT_ID } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const el = $("online-count");
+        if (d && el && typeof d.online === "number") el.textContent = String(d.online);
+      })
+      .catch(() => {});
   }
 }, 120000);

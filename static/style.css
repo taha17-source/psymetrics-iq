@@ -14,6 +14,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+button, input, select { touch-action: manipulation; }
 
 body {
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -54,6 +55,25 @@ body.in-quiz .container { padding: 8px 12px 16px; max-width: 780px; }
 .brand-sub { font-size: 11px; color: var(--muted); }
 
 .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.online-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 12px; font-weight: 700; color: #6ee7b7;
+  white-space: nowrap;
+}
+.online-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  animation: onlinePulse 2s infinite;
+}
+@keyframes onlinePulse {
+  0%   { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+  70%  { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
 .user-pill {
   padding: 5px 10px; border-radius: 999px;
   background: var(--surface-2); border: 1px solid var(--border);
