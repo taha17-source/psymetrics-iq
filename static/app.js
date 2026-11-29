@@ -104,6 +104,7 @@ function applyLoggedInUser(user, token) {
   saveSession(state.user, state.token);
   $("user-pill").textContent = `👤 ${user.username}`;
   $("user-pill").classList.remove("hidden");
+  $("btn-settings").classList.remove("hidden");
   $("btn-logout").classList.remove("hidden");
 }
 
@@ -118,7 +119,9 @@ async function logoutUser() {
   state.token = null;
   clearSession();
   $("user-pill").classList.add("hidden");
+  $("btn-settings").classList.add("hidden");
   $("btn-logout").classList.add("hidden");
+  closeModals();
   showView("view-onboarding");
 }
 
@@ -423,6 +426,17 @@ async function init() {
   $("tab-register").addEventListener("click", () => setAuthMode("register"));
   $("tab-login").addEventListener("click", () => setAuthMode("login"));
   $("btn-logout").addEventListener("click", () => logoutUser());
+  $("btn-settings").addEventListener("click", () => openSettingsModal());
+  $("btn-close-settings").addEventListener("click", () => closeModals());
+  $("btn-save-settings").addEventListener("click", () => savePrivacySettings());
+  $("btn-delete-account").addEventListener("click", () => handleDeleteAccount());
+  $("btn-open-kvkk").addEventListener("click", () => openKvkkModal());
+  $("btn-onboarding-kvkk").addEventListener("click", () => openKvkkModal());
+  $("btn-close-kvkk").addEventListener("click", () => closeModals());
+  $("btn-ok-kvkk").addEventListener("click", () => closeModals());
+  ["modal-settings", "modal-kvkk"].forEach((mid) => {
+    $(mid).addEventListener("click", (e) => { if (e.target === $(mid)) closeModals(); });
+  });
   $("btn-exit-quiz").addEventListener("click", () => {
     if (confirm("Testten çıkmak istediğinize emin misiniz? İlerlemeniz kaydedilmeyecek.")) {
       clearInterval(state.timerInterval);
@@ -1668,6 +1682,115 @@ function calculateExamIQ() {
       <strong>~${it.estIQ} <span class="muted small">(±${it.sem})</span></strong>
     </div>
   `).join("");
+}
+
+
+// ---------------- SETTINGS & KVKK MODALS ----------------
+function closeModals() {
+  const ms = $("modal-settings");
+  const mk = $("modal-kvkk");
+  if (ms) ms.classList.add("hidden");
+  if (mk) mk.classList.add("hidden");
+}
+
+function openKvkkModal() {
+  closeModals();
+  $("modal-kvkk").classList.remove("hidden");
+}
+
+function openSettingsModal() {
+  if (!state.user || state.timerInterval) return;
+  closeModals();
+  const mode = state.user.leaderboard_mode || "public";
+  document.querySelectorAll('input[name="lb-mode"]').forEach((el) => {
+    el.checked = (el.value === mode);
+  });
+  $("settings-msg").textContent = "";
+  $("settings-msg").className = "field-hint";
+  $("input-delete-pw").value = "";
+  $("delete-error").classList.add("hidden");
+  $("modal-settings").classList.remove("hidden");
+}
+
+async function savePrivacySettings() {
+  if (!state.user) return;
+  const checked = document.querySelector('input[name="lb-mode"]:checked');
+  const mode = checked ? checked.value : "public";
+  const btn = $("btn-save-settings");
+  const msg = $("settings-msg");
+  btn.disabled = true;
+  msg.textContent = "Kaydediliyor...";
+  msg.className = "field-hint";
+  try {
+    const r = await fetch("/api/settings", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ leaderboard_mode: mode }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      msg.textContent = d.error || "Ayar kaydedilemedi.";
+      msg.className = "field-hint bad";
+      return;
+    }
+    if (d.user) applyLoggedInUser(d.user, state.token);
+    msg.textContent = "✓ Sıralama gizlilik ayarınız güncellendi.";
+    msg.className = "field-hint ok";
+    if (!$("view-leaderboard").classList.contains("hidden")) {
+      loadLeaderboard();
+    }
+  } catch (_) {
+    msg.textContent = "Sunucuya bağlanılamadı. Tekrar deneyin.";
+    msg.className = "field-hint bad";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleDeleteAccount() {
+  if (!state.user) return;
+  const pw = $("input-delete-pw").value;
+  const errBox = $("delete-error");
+  errBox.classList.add("hidden");
+  if (!pw || pw.length < 4) {
+    errBox.textContent = "Hesabınızı silmek için mevcut şifrenizi girin.";
+    errBox.classList.remove("hidden");
+    return;
+  }
+  const ok = confirm("Hesabınız, tüm test sonuçlarınız ve sıralama kayıtlarınız KALICI olarak silinecek. Emin misiniz?");
+  if (!ok) return;
+
+  const btn = $("btn-delete-account");
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/delete-account", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ password: pw }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      errBox.textContent = d.error || "Hesap silinemedi.";
+      errBox.classList.remove("hidden");
+      return;
+    }
+    closeModals();
+    state.user = null;
+    state.token = null;
+    state.lastAttemptId = null;
+    state.lastResultData = null;
+    clearSession();
+    $("user-pill").classList.add("hidden");
+    $("btn-settings").classList.add("hidden");
+    $("btn-logout").classList.add("hidden");
+    alert("Hesabınız ve tüm verileriniz kalıcı olarak silindi.");
+    showView("view-onboarding");
+  } catch (_) {
+    errBox.textContent = "Sunucuya bağlanılamadı. Tekrar deneyin.";
+    errBox.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);

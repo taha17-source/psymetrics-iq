@@ -22,6 +22,7 @@
       <div id="user-pill" class="user-pill hidden"></div>
       <button id="btn-nav-exam-calc" class="btn btn-outline btn-compact" title="Bileşik IQ Hesapla">🧮 <span class="hide-xs">Bileşik IQ</span></button>
       <button id="btn-nav-leaderboard" class="btn btn-outline btn-compact" title="Liderlik Tablosu">🏆 <span class="hide-xs">Sıralama</span></button>
+      <button id="btn-settings" class="btn btn-outline btn-compact hidden" title="Hesap ve Gizlilik Ayarları">⚙️ <span class="hide-xs">Ayarlar</span></button>
       <button id="btn-logout" class="btn btn-ghost btn-compact hidden">Çıkış</button>
     </div>
   </header>
@@ -45,7 +46,7 @@
         <form id="onboarding-form" class="form-grid" autocomplete="off">
           <div class="field">
             <label for="input-username">Kullanıcı Adı</label>
-            <input type="text" id="input-username" placeholder="Örn: taha_42" minlength="2" maxlength="24" required />
+            <input type="text" id="input-username" placeholder="Örn: mavi_tilki" minlength="2" maxlength="24" required />
             <div id="username-status" class="field-hint">Sıralamada görünecek takma adınız.</div>
           </div>
 
@@ -54,7 +55,7 @@
             <div class="pw-warning-banner">
               ⚠️ <strong>ÖNEMLİ:</strong> Banka, e-posta, sosyal medya gibi <strong>önemli şifrelerinizi KESİNLİKLE girmeyin!</strong> Sadece bu siteye özel basit bir kod belirleyin.
             </div>
-            <input type="password" id="input-password" placeholder="Örn: test1234 (en az 4 karakter)" minlength="4" maxlength="64" required />
+            <input type="password" id="input-password" placeholder="Örn: K7m!9pQ2 (en az 4 karakter)" minlength="4" maxlength="64" required />
             <div class="field-hint">Şifreniz sunucuda tek yönlü şifrelenerek (PBKDF2-SHA256) korunur, açık metin olarak saklanmaz.</div>
           </div>
 
@@ -77,6 +78,9 @@
           <div class="form-actions">
             <button type="submit" id="btn-continue" class="btn btn-primary btn-lg btn-full">Hesap Aç ve Başla →</button>
             <button type="button" id="btn-hero-leaderboard" class="btn btn-ghost btn-full">🏆 Liderlik Tablosuna Göz At</button>
+          </div>
+          <div class="muted small" style="text-align:center; margin-top:2px;">
+            Devam ederek kısa <button type="button" id="btn-onboarding-kvkk" class="link-btn">KVKK ve Gizlilik Aydınlatması</button>'nı incelediğinizi kabul edersiniz.
           </div>
         </form>
       </div>
@@ -359,11 +363,78 @@
     </section>
     <footer class="site-footer">
       PsyMetrics kişisel değerlendirme ve eğlence amaçlıdır; klinik veya tıbbi tanı yerine geçmez. E-posta veya kimlik bilgisi toplanmaz; şifreler sunucuda tek yönlü şifrelenir (PBKDF2-SHA256).
+      <button type="button" id="btn-open-kvkk" class="link-btn">KVKK ve Gizlilik Aydınlatması</button>
     </footer>
   </main>
 
   <!-- YAZDIRILABİLİR / PDF SONUÇ BELGESİ ALANI (Yalnız @media print'te görünür) -->
   <section id="print-certificate" class="print-only"></section>
+
+
+  <!-- AYARLAR MODALI (Sıralama Gizliliği & Hesap Silme) -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>⚙️ Hesap ve Gizlilik Ayarları</h3>
+        <button type="button" id="btn-close-settings" class="modal-close" title="Kapat">✕</button>
+      </div>
+
+      <div class="modal-section">
+        <div class="modal-label">Liderlik Tablosu Görünürlüğü</div>
+        <p class="muted small" style="margin-bottom:10px;">Sıralamada isminizin nasıl görüneceğini istediğiniz zaman değiştirebilirsiniz.</p>
+        <div class="radio-group">
+          <label class="radio-card">
+            <input type="radio" name="lb-mode" value="public" checked />
+            <div>
+              <strong>Kullanıcı Adımla Görün</strong>
+              <div class="muted small">Sıralamada seçtiğiniz takma adınız görünür.</div>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="lb-mode" value="anonymous" />
+            <div>
+              <strong>Anonim Olarak Görün</strong>
+              <div class="muted small">Skorunuz listede kalır ama adınız <strong>"Anonim"</strong> olarak görünür.</div>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="lb-mode" value="hidden" />
+            <div>
+              <strong>Sıralamada Hiç Görünme</strong>
+              <div class="muted small">Sonuçlarınız herkese açık liderlik tablosunda gösterilmez.</div>
+            </div>
+          </label>
+        </div>
+        <div id="settings-msg" class="field-hint" style="margin-top:8px;"></div>
+        <button type="button" id="btn-save-settings" class="btn btn-primary btn-full" style="margin-top:10px;">Görünürlük Ayarını Kaydet</button>
+      </div>
+
+      <div class="modal-section danger-zone">
+        <div class="modal-label" style="color:#fca5a5;">Hesabı Kalıcı Olarak Sil</div>
+        <p class="muted small" style="margin-bottom:10px;">Hesabınız, tüm test geçmişiniz ve sıralama kayıtlarınız veritabanından kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
+        <input type="password" id="input-delete-pw" placeholder="Onaylamak için mevcut şifrenizi girin" autocomplete="off" />
+        <div id="delete-error" class="error-box hidden" style="margin-top:8px;"></div>
+        <button type="button" id="btn-delete-account" class="btn btn-danger btn-full" style="margin-top:10px;">🗑️ Hesabımı ve Verilerimi Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KISA KVKK VE GİZLİLİK AYDINLATMA MODALI -->
+  <div id="modal-kvkk" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🔒 KVKK ve Gizlilik Aydınlatması</h3>
+        <button type="button" id="btn-close-kvkk" class="modal-close" title="Kapat">✕</button>
+      </div>
+      <div class="kvkk-body">
+        <p><strong>1. Amaç ve Kapsam:</strong> PsyMetrics; eğlence ve kişisel bilişsel değerlendirme amaçlı ücretsiz bir projedir. Klinik veya tıbbi tanı yerine geçmez.</p>
+        <p><strong>2. İşlenen Veriler:</strong> Yalnızca kendi belirlediğiniz takma ad, seçtiğiniz şehir, yaş/yaş grubu ve test skorlarınız saklanır. Ad-soyad, e-posta, telefon veya kimlik bilgisi toplanmaz.</p>
+        <p><strong>3. Güvenlik ve Altyapı:</strong> Şifreler düz metin olarak saklanmaz; PBKDF2-SHA256 ile tek yönlü şifrelenir. Uygulama ve veritabanı yurt dışı bulut altyapısında (Render ve Neon) barındırılır; sunucu loglarında IP adresi tutulmaz.</p>
+        <p><strong>4. Haklarınız (6698 s. KVKK m. 11):</strong> Giriş yaptıktan sonra üst menüdeki <strong>⚙️ Ayarlar</strong> bölümünden sıralamada <em>Anonim</em> görünebilir, sıralamadan tamamen gizlenebilir veya <strong>Hesabımı Sil</strong> seçeneğiyle tüm verilerinizi anında ve kalıcı olarak silebilirsiniz.</p>
+      </div>
+      <button type="button" id="btn-ok-kvkk" class="btn btn-primary btn-full" style="margin-top:14px;">Anladım</button>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

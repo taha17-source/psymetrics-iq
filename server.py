@@ -350,6 +350,60 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                     pass
             return self._send_json(200, {"ok": True})
 
+        if path == "/api/settings":
+            if not _check_rate_limit(ip, "settings", 30, 300):
+                return self._send_json(429, {"error": "Çok sık ayar değişikliği. Lütfen biraz bekleyin."})
+            token = self._bearer_token()
+            try:
+                user = database.get_user_by_token(token)
+            except Exception:
+                return self._send_json(503, {"error": "Veritabanına geçici olarak ulaşılamadı."})
+            if not user:
+                return self._send_json(401, {"error": "Oturum doğrulanamadı. Lütfen tekrar giriş yapın."})
+            try:
+                body = self._read_json_body()
+            except Exception:
+                return self._send_json(400, {"error": "Geçersiz veri formatı."})
+            if not isinstance(body, dict):
+                return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
+            mode = str(body.get("leaderboard_mode") or "").strip()
+            if mode not in database.VALID_LEADERBOARD_MODES:
+                return self._send_json(400, {"error": "Geçersiz sıralama görünürlüğü seçeneği."})
+            try:
+                updated = database.update_leaderboard_mode(user["id"], mode)
+                return self._send_json(200, {"user": updated})
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/settings: {exc}")
+                return self._send_json(503, {"error": "Ayarlar kaydedilirken geçici bir hata oluştu."})
+
+        if path == "/api/delete-account":
+            if not _check_rate_limit(ip, "delete_acc", 6, 600):
+                return self._send_json(429, {"error": "Çok fazla deneme. Lütfen biraz bekleyin."})
+            token = self._bearer_token()
+            try:
+                user = database.get_user_by_token(token)
+            except Exception:
+                return self._send_json(503, {"error": "Veritabanına geçici olarak ulaşılamadı."})
+            if not user:
+                return self._send_json(401, {"error": "Oturum doğrulanamadı. Lütfen tekrar giriş yapın."})
+            try:
+                body = self._read_json_body()
+            except Exception:
+                return self._send_json(400, {"error": "Geçersiz veri formatı."})
+            if not isinstance(body, dict):
+                return self._send_json(400, {"error": "JSON nesnesi bekleniyor."})
+            password = str(body.get("password") or "")
+            if len(password) < 4:
+                return self._send_json(400, {"error": "Hesabınızı silmek için şifrenizi girin."})
+            try:
+                deleted = database.delete_user_account(user["id"], password)
+                if not deleted:
+                    return self._send_json(401, {"error": "Şifre hatalı. Hesap silinmedi."})
+                return self._send_json(200, {"ok": True})
+            except Exception as exc:
+                print(f"[IQ-ERROR] /api/delete-account: {exc}")
+                return self._send_json(503, {"error": "Hesap silinirken geçici bir hata oluştu."})
+
         if path == "/api/submit":
             if not _check_rate_limit(ip, "submit", 20, 600):
                 return self._send_json(429, {"error": "Çok sık test gönderimi. Lütfen biraz bekleyin."})

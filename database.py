@@ -189,9 +189,11 @@ def init_db():
                     country TEXT NOT NULL DEFAULT 'Türkiye',
                     age INTEGER NOT NULL DEFAULT 22,
                     age_group TEXT NOT NULL DEFAULT '18-24',
+                    leaderboard_mode TEXT NOT NULL DEFAULT 'public',
                     created_at TEXT NOT NULL
                 );
             """)
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS leaderboard_mode TEXT NOT NULL DEFAULT 'public';")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS sessions (
                     token_hash TEXT PRIMARY KEY,
@@ -248,6 +250,7 @@ def init_db():
                     country TEXT NOT NULL DEFAULT 'Türkiye',
                     age INTEGER NOT NULL DEFAULT 22,
                     age_group TEXT NOT NULL DEFAULT '18-24',
+                    leaderboard_mode TEXT NOT NULL DEFAULT 'public',
                     created_at TEXT NOT NULL
                 );
             """)
@@ -259,6 +262,8 @@ def init_db():
                 cur.execute("ALTER TABLE users ADD COLUMN age_group TEXT NOT NULL DEFAULT '18-24'")
             if "password_hash" not in cols:
                 cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
+            if "leaderboard_mode" not in cols:
+                cur.execute("ALTER TABLE users ADD COLUMN leaderboard_mode TEXT NOT NULL DEFAULT 'public'")
 
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS sessions (
@@ -398,7 +403,7 @@ def get_user_by_token(raw_token: str):
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT u.id, u.username, u.city, u.country, u.age, u.age_group, u.created_at
+            SELECT u.id, u.username, u.city, u.country, u.age, u.age_group, COALESCE(u.leaderboard_mode, 'public') AS leaderboard_mode, u.created_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = ? AND s.expires_at > ?
@@ -604,7 +609,7 @@ def register_user(username: str, city: str, age: int = 22, password: str = "", c
             )
             user_id = cur.lastrowid
             conn.commit()
-            return {"id": user_id, "username": username, "city": city, "country": country, "age": age, "age_group": age_group}
+            return {"id": user_id, "username": username, "city": city, "country": country, "age": age, "age_group": age_group, "leaderboard_mode": "public"}
         except Exception as e:
             if isinstance(e, sqlite3.IntegrityError) or "unique" in str(e).lower():
                 conn.rollback()
@@ -618,7 +623,7 @@ def login_user(username: str, password: str):
     def _op(conn):
         cur = conn.cursor()
         cur.execute(
-            "SELECT id, username, password_hash, city, country, age, age_group, created_at FROM users WHERE LOWER(username) = LOWER(?)",
+            "SELECT id, username, password_hash, city, country, age, age_group, COALESCE(leaderboard_mode, 'public') AS leaderboard_mode, created_at FROM users WHERE LOWER(username) = LOWER(?)",
             (username.strip(),),
         )
         row = cur.fetchone()
@@ -638,6 +643,7 @@ def login_user(username: str, password: str):
             "country": row["country"],
             "age": row["age"],
             "age_group": row["age_group"],
+            "leaderboard_mode": row["leaderboard_mode"],
         }
 
     return _run_with_retry(_op, retries=2)
@@ -646,9 +652,50 @@ def login_user(username: str, password: str):
 def get_user(user_id: int):
     def _op(conn):
         cur = conn.cursor()
-        cur.execute("SELECT id, username, city, country, age, age_group, created_at FROM users WHERE id = ?", (user_id,))
+        cur.execute("SELECT id, username, city, country, age, age_group, COALESCE(leaderboard_mode, 'public') AS leaderboard_mode, created_at FROM users WHERE id = ?", (user_id,))
         row = cur.fetchone()
         return dict(row) if row else None
+
+    return _run_with_retry(_op, retries=2)
+
+
+VALID_LEADERBOARD_MODES = ("public", "anonymous", "hidden")
+
+
+def update_leaderboard_mode(user_id: int, mode: str):
+    if mode not in VALID_LEADERBOARD_MODES:
+        raise ValueError("Geçersiz gizlilik seçeneği.")
+
+    def _op(conn):
+        cur = conn.cursor()
+        cur.execute("UPDATE users SET leaderboard_mode = ? WHERE id = ?", (mode, user_id))
+        conn.commit()
+        cur.execute(
+            "SELECT id, username, city, country, age, age_group, COALESCE(leaderboard_mode, 'public') AS leaderboard_mode, created_at FROM users WHERE id = ?",
+            (user_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    return _run_with_retry(_op, retries=2)
+
+
+def delete_user_account(user_id: int, password: str) -> bool:
+    """Verify password and permanently delete user, sessions, and all attempts."""
+    def _op(conn):
+        cur = conn.cursor()
+        cur.execute("SELECT id, password_hash FROM users WHERE id = ?", (user_id,))
+        row = cur.fetchone()
+        if not row:
+            return False
+        ok, _ = _verify_password(password, row["password_hash"])
+        if not ok:
+            return False
+        cur.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        cur.execute("DELETE FROM attempts WHERE user_id = ?", (user_id,))
+        cur.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+        return True
 
     return _run_with_retry(_op, retries=2)
 
@@ -805,7 +852,7 @@ def get_rankings_for_attempt(attempt_id: int):
 def get_leaderboard(test_id: str = "all", city: str = "", limit: int = 100):
     def _op(conn):
         cur = conn.cursor()
-        where_clauses = []
+        where_clauses = ["COALESCE(u.leaderboard_mode, 'public') != 'hidden'"]
         params = []
         is_all = (not test_id or test_id == "all")
         if not is_all:
@@ -814,7 +861,7 @@ def get_leaderboard(test_id: str = "all", city: str = "", limit: int = 100):
         if city and city.strip():
             where_clauses.append("LOWER(u.city) = LOWER(?)")
             params.append(city.strip())
-        where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+        where_sql = "WHERE " + " AND ".join(where_clauses)
 
         part_col = "a.user_id, a.test_id"
         rank_order = (
@@ -840,7 +887,7 @@ def get_leaderboard(test_id: str = "all", city: str = "", limit: int = 100):
             WITH best_attempts AS (
                 SELECT
                     a.id AS attempt_id,
-                    u.username,
+                    CASE WHEN COALESCE(u.leaderboard_mode, 'public') = 'anonymous' THEN 'Anonim' ELSE u.username END AS username,
                     u.city,
                     u.age_group,
                     u.country,
