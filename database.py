@@ -86,6 +86,9 @@ class _PgConnWrap:
     def commit(self):
         self._conn.commit()
 
+    def rollback(self):
+        self._conn.rollback()
+
     def close(self):
         self._conn.close()
 
@@ -322,8 +325,8 @@ def update_item_stats(outcomes: list[tuple[str, bool]]):
             INSERT INTO item_stats (question_id, attempts_count, correct_count)
             VALUES (?, 1, ?)
             ON CONFLICT(question_id) DO UPDATE SET
-                attempts_count = attempts_count + 1,
-                correct_count = correct_count + excluded.correct_count
+                attempts_count = item_stats.attempts_count + 1,
+                correct_count = item_stats.correct_count + excluded.correct_count
             """,
             (qid, 1 if is_correct else 0),
         )
@@ -372,8 +375,10 @@ def register_user(username: str, city: str, age: int = 22, password: str = "", c
         user_id = cur.lastrowid
         conn.commit()
         return {"id": user_id, "username": username, "city": city, "country": country, "age": age, "age_group": age_group}
-    except sqlite3.IntegrityError:
-        return None
+    except Exception as e:
+        if isinstance(e, sqlite3.IntegrityError) or "unique" in str(e).lower():
+            return None
+        raise
     finally:
         conn.close()
 
