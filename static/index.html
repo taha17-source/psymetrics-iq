@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PsyMetrics — Bilimsel IQ Test Platformu (SD=15)</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <header class="topbar">
+    <div class="brand" id="brand-home">
+      <div class="brand-mark">Ψ</div>
+      <div>
+        <div class="brand-title">PsyMetrics</div>
+        <div class="brand-sub">Bilimsel Psikometrik IQ Ölçüm Laboratuvarı · SD=15</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div id="user-pill" class="user-pill hidden"></div>
+      <button id="btn-nav-exam-calc" class="btn btn-outline">🧮 Bileşik IQ</button>
+      <button id="btn-nav-leaderboard" class="btn btn-outline">🏆 Liderlik Tablosu</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. GİRİŞ / KULLANICI ADI & ŞEHİR -->
+    <section id="view-onboarding" class="view">
+      <div class="hero-card">
+        <span class="pill-tag">3PL-IRT · WECHSLER SD=15 · SIFIR ŞİŞİRME</span>
+        <h1>Gerçek Bilimsel IQ Ölçümü</h1>
+        <p class="hero-desc">
+          Herkese "dahi" diyen internet testleri değil. Dünya çapında kabul gören açık kaynaklı akademik bataryalar
+          (<strong>Northwestern ICAR-16</strong>, <strong>UCL MaRs-IB</strong>) ve bu psikometrik kurallarla üretilmiş
+          <strong>AI Venox Gf-24</strong> testi.
+        </p>
+
+        <form id="onboarding-form" class="form-grid" autocomplete="off">
+          <div class="field">
+            <label for="input-username">Benzersiz Kullanıcı Adı</label>
+            <input type="text" id="input-username" placeholder="Örn: taha_venox" minlength="2" maxlength="28" required />
+            <div id="username-status" class="field-hint">Herkeste farklı olmalıdır.</div>
+          </div>
+
+          <div class="field">
+            <label for="input-city">Şehir (Sıralama İçin)</label>
+            <input type="text" id="input-city" list="city-datalist" minlength="2" placeholder="Şehir seçin veya yazın (Örn: İstanbul)" required />
+            <datalist id="city-datalist"></datalist>
+            <div class="field-hint">Hem Dünya hem seçtiğiniz şehir sıralamasında yer alırsınız.</div>
+          </div>
+
+          <div class="field">
+            <label for="input-age">Yaş (Dinamik Yaş-Grubu Normu İçin)</label>
+            <input type="number" id="input-age" min="10" max="100" placeholder="Örn: 22" required />
+            <div class="field-hint">Kendi yaş grubunuzun bilimsel normlarına göre değerlendirilirsiniz.</div>
+          </div>
+
+          <div id="onboarding-error" class="error-box hidden"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-continue" class="btn btn-primary btn-lg">Test Seçimine Geç →</button>
+            <button type="button" id="btn-hero-leaderboard" class="btn btn-ghost">Liderlik Tablosunu İncele</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 2. TEST SEÇİM EKRANI -->
+    <section id="view-tests" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h2>Test Bataryasını Seçin</h2>
+          <p class="muted">AI tarafından psikometrik kurallarla oluşturulan test veya dünyaca ünlü açık kaynaklı akademik kurum testleri.</p>
+        </div>
+        <button id="btn-open-board-from-tests" class="btn btn-outline">🏆 Liderlik Tablosu</button>
+      </div>
+      <div id="tests-grid" class="tests-grid"></div>
+    </section>
+
+    <!-- 3. TEST DETAY, IQ TABLOSU VE KURALLAR -->
+    <section id="view-briefing" class="view hidden">
+      <button id="btn-back-to-tests" class="btn btn-ghost btn-sm">← Test Seçimine Dön</button>
+      <div class="briefing-layout">
+        <div class="card">
+          <div id="briefing-badge" class="badge"></div>
+          <h2 id="briefing-title"></h2>
+          <p id="briefing-institution" class="muted"></p>
+
+          <div class="meta-row" id="briefing-meta"></div>
+
+          <div id="briefing-what" class="info-box"></div>
+
+          <h3>Test Kuralları ve Metodoloji</h3>
+          <ul id="briefing-rules" class="rules-list"></ul>
+
+          <div class="briefing-cta">
+            <button id="btn-start-test" class="btn btn-primary btn-lg">Teste Başla</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 id="briefing-table-title">IQ Sınıflandırma Tablosu (Wechsler / Mensa · SD=15)</h3>
+          <p id="briefing-table-sub" class="muted small">Puanlar Ortalama = 100, Standart Sapma = 15 çan eğrisine göre hesaplanır.</p>
+          <div class="table-wrap">
+            <table class="iq-table">
+              <thead>
+                <tr>
+                  <th id="briefing-col-range">IQ Aralığı</th>
+                  <th>Sınıflandırma</th>
+                  <th>Yüzdelik</th>
+                  <th>Nadirlik</th>
+                </tr>
+              </thead>
+              <tbody id="briefing-iq-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. AKTİF TEST EKRANI -->
+    <section id="view-quiz" class="view hidden">
+      <div class="quiz-header card">
+        <div>
+          <div id="quiz-test-title" class="quiz-title"></div>
+          <div id="quiz-progress-text" class="muted small"></div>
+        </div>
+        <div class="quiz-right">
+          <span id="quiz-domain-tag" class="pill-tag"></span>
+          <span id="quiz-diff-tag" class="diff-tag"></span>
+          <div id="quiz-timer" class="timer">25:00</div>
+        </div>
+      </div>
+      <div class="progress-bar-wrap">
+        <div id="quiz-progress-bar" class="progress-bar"></div>
+      </div>
+
+      <div class="quiz-body card">
+        <div id="quiz-source-badge" class="source-badge"></div>
+        <div id="quiz-prompt" class="quiz-prompt"></div>
+        <div id="quiz-visual" class="quiz-visual"></div>
+        <div id="quiz-options" class="quiz-options"></div>
+
+        <div class="quiz-nav">
+          <button id="btn-prev-q" class="btn btn-ghost">← Önceki</button>
+          <div id="quiz-dots" class="quiz-dots"></div>
+          <button id="btn-next-q" class="btn btn-primary">Sonraki →</button>
+          <button id="btn-finish-q" class="btn btn-success hidden">Testi Bitir ve Hesapla ✓</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. SONUÇ VE SIRALAMA EKRANI -->
+    <section id="view-result" class="view hidden">
+      <div class="result-top">
+        <div class="card result-score-card">
+          <span class="pill-tag" id="res-score-tag">PSİKOMETRİK SONUÇ RAPORU</span>
+          <div id="res-test-name" class="muted small" style="margin-top:8px;"></div>
+          <div class="iq-big-wrap">
+            <div class="iq-big" id="res-iq">100</div>
+            <div class="iq-label" id="res-class">Ortalama</div>
+          </div>
+          <div id="res-what-info" class="info-box small"></div>
+          <div id="res-indices" class="indices-grid hidden"></div>
+          <div class="result-stats-row">
+            <div class="stat-box">
+              <div class="stat-val" id="res-percentile">%50</div>
+              <div class="stat-lbl">Yüzdelik Dilim</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="res-raw">0/0</div>
+              <div class="stat-lbl">Doğru Sayısı</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="res-duration">00:00</div>
+              <div class="stat-lbl">Süre</div>
+            </div>
+          </div>
+          <div id="res-bell-curve" class="bell-curve-wrap"></div>
+        </div>
+
+        <div class="card result-rank-card">
+          <h3>Dünya ve Şehir Sıralamanız</h3>
+          <div class="rank-cards">
+            <div class="rank-box">
+              <div class="rank-scope">🌍 DÜNYA GENELİ</div>
+              <div class="rank-num" id="res-world-rank">#1</div>
+              <div class="rank-total" id="res-world-total">Toplam 1 katılımcı</div>
+            </div>
+            <div class="rank-box">
+              <div class="rank-scope" id="res-city-label">📍 ŞEHİR</div>
+              <div class="rank-num" id="res-city-rank">#1</div>
+              <div class="rank-total" id="res-city-total">Toplam 1 katılımcı</div>
+            </div>
+          </div>
+
+          <h3 style="margin-top:20px;">Alt-Alan Performansı</h3>
+          <div id="res-domains" class="domains-list"></div>
+
+          <div class="result-actions">
+            <button id="btn-result-board" class="btn btn-primary">🏆 Liderlik Tablosunu Aç</button>
+            <button id="btn-result-another" class="btn btn-outline">Başka Test Çöz</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. LİDERLİK TABLOSU EKRANI -->
+    <section id="view-leaderboard" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h2>🏆 Küresel ve Şehir Liderlik Tablosu</h2>
+          <p class="muted">Gerçek test sonuçlarına göre anlık sıralama (önce yüzdelik/skor, eşitlikte daha kısa süre).</p>
+        </div>
+        <button id="btn-board-back" class="btn btn-outline">← Geri Dön</button>
+      </div>
+
+      <div class="card">
+        <div class="board-filters">
+          <div class="filter-group">
+            <label for="filter-test">Test:</label>
+            <select id="filter-test">
+              <option value="all">Tüm Testler (Yüzdelik Sıralama)</option>
+              <option value="fsiq-4">CCI-4 (Tahmini Tam Ölçek IQ · 4 İndeks)</option>
+              <option value="ai-gf24">Venox Gf-24 (Akıcı Zeka · AI)</option>
+              <option value="icar-16">ICAR-16 (g-Faktörü · Northwestern)</option>
+              <option value="mars-ib">MaRs-IB (Akıcı Zeka · UCL)</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filter-scope">Kapsam:</label>
+            <select id="filter-scope">
+              <option value="world">🌍 Dünya Geneli</option>
+              <option value="city">📍 Şehir Bazlı</option>
+            </select>
+          </div>
+          <div class="filter-group hidden" id="filter-city-wrap">
+            <label for="filter-city">Şehir:</label>
+            <select id="filter-city"></select>
+          </div>
+          <div class="board-count" id="board-total-count">Toplam 0 katılımcı</div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="board-table">
+            <thead>
+              <tr>
+                <th>Sıra</th>
+                <th>Kullanıcı Adı</th>
+                <th>Şehir</th>
+                <th>Test</th>
+                <th id="board-score-col">Skor</th>
+                <th>Sınıflandırma</th>
+                <th>Doğru</th>
+                <th>Süre</th>
+              </tr>
+            </thead>
+            <tbody id="board-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <!-- 7. TESTLERİMİZDEN BİLEŞİK TAHMİNİ IQ PANELİ -->
+    <section id="view-exam-calc" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h2>🧮 Testlerimizden Bileşik Tahmini IQ Paneli</h2>
+          <p class="muted">Platformumuzda çözdüğünüz testlerin puanlarını girin; birden fazla ölçümü <em>g</em>-yükü ağırlıklı birleştirerek daha düşük hata paylı tahmini IQ aralığınızı hesaplayın.</p>
+        </div>
+        <button id="btn-exam-back" class="btn btn-outline">← Geri Dön</button>
+      </div>
+
+      <div class="briefing-layout">
+        <div class="card">
+          <div class="info-box" style="margin-top:0;">
+            <strong>Bilimsel Mantık:</strong> Tek bir testin ölçüm hatası (SEM) daha geniştir. <strong>CCI-4</strong>, <strong>Venox Gf-24</strong>, <strong>ICAR-16</strong> ve <strong>MaRs-IB</strong> sonuçlarınızı birlikte girdiğinizde puanlar <em>g</em>-faktörü ağırlığına (<em>r²</em>) göre harmanlanır ve güven aralığı (± hata payı) daralır.
+          </div>
+
+          <div class="form-grid" id="exam-rows">
+            <div class="field">
+              <label for="exam-cci">CCI-4 — Bileşik Bilişsel Endeks Puanı (60 – 145)</label>
+              <input type="number" id="exam-cci" min="60" max="145" placeholder="Boş bırakılabilir (Örn: 122)" />
+            </div>
+            <div class="field">
+              <label for="exam-gf24">Venox Gf-24 — Akıcı Zeka Skoru (0 – 100)</label>
+              <input type="number" id="exam-gf24" min="0" max="100" placeholder="Boş bırakılabilir (Örn: 84)" />
+            </div>
+            <div class="field">
+              <label for="exam-icar">ICAR-16 — g-Faktörü Skoru (0 – 100)</label>
+              <input type="number" id="exam-icar" min="0" max="100" placeholder="Boş bırakılabilir (Örn: 78)" />
+            </div>
+            <div class="field">
+              <label for="exam-mars">MaRs-IB (UCL) — Soyut Muhakeme Skoru (0 – 100)</label>
+              <input type="number" id="exam-mars" min="0" max="100" placeholder="Boş bırakılabilir (Örn: 81)" />
+            </div>
+          </div>
+
+          <div id="exam-error" class="error-box hidden" style="margin-top:14px;"></div>
+          <div class="form-actions" style="margin-top:18px;">
+            <button type="button" id="btn-calc-exam-iq" class="btn btn-primary btn-lg">Bileşik Tahmini IQ Hesapla</button>
+            <button type="button" id="btn-clear-exam-iq" class="btn btn-ghost">Temizle</button>
+          </div>
+        </div>
+
+        <div class="card" id="exam-result-card">
+          <h3>Bileşik Tahmini Sonuç</h3>
+          <p class="muted small" id="exam-res-empty" style="margin-top:10px;">Çözdüğünüz testlerden en az birinin puanını girip hesaplayın. Ne kadar çok test girerseniz tahminin güven aralığı o kadar keskinleşir.</p>
+          <div id="exam-res-body" class="hidden">
+            <div class="iq-big-wrap">
+              <div class="iq-big" id="exam-res-iq">115</div>
+              <div class="iq-label" id="exam-res-range">Tahmini Aralık: 110 – 120 (±5)</div>
+            </div>
+            <div id="exam-res-bell" class="bell-curve-wrap"></div>
+            <div id="exam-res-details" class="domains-list" style="margin-top:16px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
