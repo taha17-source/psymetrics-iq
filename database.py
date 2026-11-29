@@ -230,8 +230,8 @@ def init_db():
             INSERT INTO age_norms (metric, age_group, prior_mean, prior_sd, prior_n)
             VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(metric, age_group) DO UPDATE SET
-                prior_mean = CASE WHEN live_n = 0 THEN excluded.prior_mean ELSE prior_mean END,
-                prior_sd   = CASE WHEN live_n = 0 THEN excluded.prior_sd   ELSE prior_sd   END
+                prior_mean = CASE WHEN age_norms.live_n = 0 THEN excluded.prior_mean ELSE age_norms.prior_mean END,
+                prior_sd   = CASE WHEN age_norms.live_n = 0 THEN excluded.prior_sd   ELSE age_norms.prior_sd   END
             """,
             (metric, ag, pm, psd, pn),
         )
