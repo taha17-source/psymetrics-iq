@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -22,9 +23,66 @@ _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS: dict[tuple[str, str], list[float]] = defaultdict(list)
 
 # Pure in-memory live online user tracker (zero database load!)
+# Only touched via /api/online and /api/ping with a persistent client ID -> zero double-counting.
 _ONLINE_LOCK = threading.Lock()
 _ONLINE_CLIENTS: dict[str, float] = {}
-ONLINE_TTL_SEC = 90.0
+ONLINE_TTL_SEC = 65.0
+
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9çğıöşüÇĞİÖŞÜ_.-]{2,24}$")
+
+ALLOWED_CITIES = [
+    "İstanbul", "Ankara", "İzmir", "Bursa", "Antalya", "Adana", "Konya", "Gaziantep", "Şanlıurfa", "Kocaeli",
+    "Mersin", "Diyarbakır", "Hatay", "Manisa", "Kayseri", "Samsun", "Balıkesir", "Kahramanmaraş", "Van", "Aydın",
+    "Denizli", "Sakarya", "Tekirdağ", "Muğla", "Eskişehir", "Mardin", "Malatya", "Trabzon", "Erzurum", "Ordu",
+    "Afyonkarahisar", "Sivas", "Adıyaman", "Tokat", "Zonguldak", "Elazığ", "Kütahya", "Batman", "Çanakkale", "Osmaniye",
+    "Çorum", "Şırnak", "Giresun", "Isparta", "Ağrı", "Yozgat", "Muş", "Edirne", "Aksaray", "Kastamonu",
+    "Uşak", "Düzce", "Kırklareli", "Niğde", "Bitlis", "Rize", "Amasya", "Siirt", "Bolu", "Nevşehir",
+    "Yalova", "Bingöl", "Kırıkkale", "Hakkari", "Burdur", "Kars", "Karaman", "Karabük", "Kırşehir", "Erzincan",
+    "Bilecik", "Sinop", "Iğdır", "Bartın", "Çankırı", "Artvin", "Gümüşhane", "Kilis", "Ardahan", "Tunceli", "Bayburt",
+    "London", "New York", "Tokyo", "Berlin", "Paris", "Amsterdam", "Zurich", "Seoul", "Singapore", "Toronto", "Sydney",
+    "Diğer",
+]
+_CITY_CANONICAL_MAP = {
+    c.replace("İ", "i").replace("I", "ı").lower(): c for c in ALLOWED_CITIES
+}
+
+# Anti-troll username moderation (normalized roots)
+_BLOCKED_WORDS = (
+    "orospu", "pic", "piç", "siktir", "sikeyim", "sikerim", "sikim", "amk", "aq", "amina",
+    "amına", "yarrak", "yarak", "gotveren", "götveren", "ibne", "pezevenk", "kahpe", "kaltak",
+    "oç", "oc", "orosbu", "gavat", "yavsak", "yavşak", "fahise", "fahişe", "ananisikeyim",
+    "fuck", "shit", "bitch", "nigger", "faggot", "cunt", "dick", "pussy", "whore", "nazi", "hitler",
+)
+
+
+def _normalize_for_moderation(text: str) -> str:
+    t = text.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
+    trans = str.maketrans({
+        "ç": "c", "ğ": "g", "ö": "o", "ş": "s", "ü": "u",
+        "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s",
+    })
+    t = t.translate(trans)
+    return re.sub(r"[^a-z]", "", t)
+
+
+def _is_username_allowed(username: str) -> tuple[bool, str]:
+    if not USERNAME_RE.match(username):
+        return False, "Kullanıcı adı 2–24 karakter olmalı; yalnızca harf, rakam ve _ . - içerebilir."
+    norm = _normalize_for_moderation(username)
+    tokens = [_normalize_for_moderation(t) for t in re.split(r"[_.\-0-9]+", username) if t]
+    for bad in _BLOCKED_WORDS:
+        bad_norm = _normalize_for_moderation(bad)
+        if len(bad_norm) <= 3:
+            if norm == bad_norm or bad_norm in tokens:
+                return False, "Bu kullanıcı adı kullanılamaz. Lütfen uygun bir takma ad seçin."
+        elif bad_norm in norm:
+            return False, "Bu kullanıcı adı kullanılamaz. Lütfen uygun bir takma ad seçin."
+    return True, ""
+
+
+def _resolve_city(city_raw: str) -> str | None:
+    key = (city_raw or "").strip().replace("İ", "i").replace("I", "ı").lower()
+    return _CITY_CANONICAL_MAP.get(key)
 
 
 def _touch_online(client_key: str) -> int:
@@ -36,12 +94,10 @@ def _touch_online(client_key: str) -> int:
         for k in stale:
             del _ONLINE_CLIENTS[k]
         if len(_ONLINE_CLIENTS) > 10000:
-            # Emergency cap against synthetic flood
             newest = sorted(_ONLINE_CLIENTS.items(), key=lambda x: x[1], reverse=True)[:5000]
             _ONLINE_CLIENTS.clear()
             _ONLINE_CLIENTS.update(newest)
         return max(1, len(_ONLINE_CLIENTS))
-
 
 
 def _check_rate_limit(ip: str, bucket: str, limit: int, window_sec: int) -> bool:
@@ -76,15 +132,18 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return auth[7:].strip()
         return ""
 
-    def _presence_key(self, qs: dict | None = None) -> str:
+    def _presence_key(self, qs: dict | None = None) -> str | None:
         cid = self.headers.get("X-Client-Id", "").strip()
         if not cid and qs:
             cid = (qs.get("cid", [""])[0]).strip()
-        if cid and 6 <= len(cid) <= 64:
+        if cid and 6 <= len(cid) <= 64 and re.match(r"^[a-zA-Z0-9_-]+$", cid):
             return "c:" + cid
-        ua = self.headers.get("User-Agent", "")
-        raw = f"{self._client_ip()}|{ua}".encode("utf-8", errors="ignore")
-        return "i:" + hashlib.sha256(raw).hexdigest()[:16]
+        return None
+
+    def list_directory(self, path):
+        # Never expose static directory listings
+        self.send_error(404, "Not found")
+        return None
 
     def end_headers(self):
         if getattr(self, "_is_static_req", False):
@@ -125,11 +184,19 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
 
         if path == "/api/online":
-            online_cnt = _touch_online(self._presence_key(qs))
+            if not _check_rate_limit(self._client_ip(), "online", 30, 60):
+                return self._send_json(429, {"error": "Çok sık istek."})
+            pkey = self._presence_key(qs)
+            if pkey is None:
+                ua = self.headers.get("User-Agent", "")
+                raw = f"{self._client_ip()}|{ua}".encode("utf-8", errors="ignore")
+                pkey = "i:" + hashlib.sha256(raw).hexdigest()[:16]
+            online_cnt = _touch_online(pkey)
             return self._send_json(200, {"online": online_cnt})
 
         if path == "/api/ping":
-            online_cnt = _touch_online(self._presence_key(qs))
+            pkey = self._presence_key(qs)
+            online_cnt = _touch_online(pkey) if pkey else max(1, len(_ONLINE_CLIENTS))
             ok = database.ping()
             return self._send_json(200 if ok else 503, {"ok": ok, "db": "neon" if database.DATABASE_URL else "sqlite", "online": online_cnt})
 
@@ -137,8 +204,9 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             if not _check_rate_limit(self._client_ip(), "check_user", 40, 60):
                 return self._send_json(429, {"error": "Çok fazla istek. Lütfen biraz bekleyin."})
             username = (qs.get("username", [""])[0]).strip()
-            if len(username) < 2:
-                return self._send_json(200, {"available": False, "reason": "En az 2 karakter olmalıdır."})
+            ok_u, reason = _is_username_allowed(username)
+            if not ok_u:
+                return self._send_json(200, {"available": False, "reason": reason})
             try:
                 avail = database.check_username_available(username)
             except Exception as exc:
@@ -147,7 +215,6 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return self._send_json(200, {"available": avail})
 
         if path == "/api/me":
-            _touch_online(self._presence_key(qs))
             token = self._bearer_token()
             try:
                 user = database.get_user_by_token(token)
@@ -159,11 +226,11 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return self._send_json(200, {"user": user})
 
         if path == "/api/tests":
-            _touch_online(self._presence_key(qs))
             return self._send_json(200, {
                 "tests": tests_data.get_public_test_list(),
                 "classification_table": scoring.IQ_CLASSIFICATION_TABLE,
                 "cognitive_table": scoring.COGNITIVE_LEVEL_TABLE,
+                "cities": ALLOWED_CITIES,
             })
 
         if path.startswith("/api/tests/"):
@@ -174,7 +241,6 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             return self._send_json(200, data)
 
         if path == "/api/leaderboard":
-            _touch_online(self._presence_key(qs))
             test_id = qs.get("test_id", ["all"])[0]
             city = qs.get("city", [""])[0]
             try:
@@ -195,7 +261,7 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         ip = self._client_ip()
 
         if path == "/api/register":
-            if not _check_rate_limit(ip, "register", 8, 600):
+            if not _check_rate_limit(ip, "register", 20, 600):
                 return self._send_json(429, {"error": "Çok fazla kayıt denemesi. Lütfen birkaç dakika sonra tekrar deneyin."})
             try:
                 body = self._read_json_body()
@@ -208,21 +274,23 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
 
             username = str(body.get("username") or "").strip()
             password = str(body.get("password") or "")
-            city = str(body.get("city") or "").strip()
+            city_raw = str(body.get("city") or "").strip()
             try:
                 age = int(body.get("age", 22))
             except (TypeError, ValueError):
-                return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (10–100)."})
+                return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (13–100)."})
             country = str(body.get("country") or "Türkiye").strip() or "Türkiye"
 
-            if len(username) < 2 or len(username) > 28:
-                return self._send_json(400, {"error": "Kullanıcı adı 2–28 karakter arasında olmalıdır."})
+            ok_u, u_err = _is_username_allowed(username)
+            if not ok_u:
+                return self._send_json(400, {"error": u_err})
             if len(password) < 4 or len(password) > 64:
                 return self._send_json(400, {"error": "Şifre/PIN 4–64 karakter arasında olmalıdır."})
-            if len(city) < 2 or len(city) > 40:
-                return self._send_json(400, {"error": "Lütfen geçerli bir şehir seçin veya yazın."})
-            if age < 10 or age > 100:
-                return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (10–100)."})
+            city = _resolve_city(city_raw)
+            if not city:
+                return self._send_json(400, {"error": "Lütfen listeden geçerli bir şehir seçin."})
+            if age < 13 or age > 100:
+                return self._send_json(400, {"error": "Lütfen geçerli bir yaş girin (13–100)."})
 
             try:
                 user = database.register_user(username, city, age, password, country)
@@ -347,7 +415,6 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
             psi_raw = result.pop("psi_raw", None)
             review = result.pop("review", [])
 
-            # 1. CRITICAL FIRST: Persist the user's attempt and get rankings in a single DB connection
             try:
                 attempt_id, rankings = database.save_attempt_and_get_rankings(
                     user_id=user["id"],
@@ -367,7 +434,6 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
                 print(f"[IQ-ERROR] save_attempt failed: {exc}\n{traceback.format_exc()}")
                 return self._send_json(503, {"error": "Sonuç kaydedilirken geçici veritabanı hatası oluştu. Lütfen 'Bitir' butonuna tekrar basın."})
 
-            # 2. NON-CRITICAL SECOND: Update live norms & item stats (failure here NEVER loses the user's score)
             if is_valid_norm_sample:
                 try:
                     database.update_live_stats_batch(
@@ -399,7 +465,8 @@ class IQRequestHandler(SimpleHTTPRequestHandler):
         return self._send_json(404, {"error": "Endpoint bulunamadı."})
 
     def log_message(self, format, *args):
-        print(f"[IQ-SERVER] {self._client_ip()} - {format % args}")
+        # Privacy-first logging: do not store client IP addresses in server logs
+        print(f"[IQ-SERVER] {format % args}")
 
 
 class PsyMetricsHTTPServer(ThreadingHTTPServer):

@@ -2,7 +2,7 @@ import math
 
 IQ_CLASSIFICATION_TABLE = [
     {"min": 140, "max": 160, "label": "Çok Üstün / Olağanüstü", "percentile": "%99.6+", "rarity": "~260'ta 1", "color": "#a855f7"},
-    {"min": 130, "max": 139, "label": "Çok Üstün (Mensa Sınırı)", "percentile": "%97.7 – %99.5", "rarity": "~44'te 1", "color": "#38bdf8"},
+    {"min": 130, "max": 139, "label": "Çok Üstün (Üst %2,3)", "percentile": "%97.7 – %99.5", "rarity": "~44'te 1", "color": "#38bdf8"},
     {"min": 120, "max": 129, "label": "Üstün Zeka", "percentile": "%90.9 – %97.6", "rarity": "~11'de 1", "color": "#10b981"},
     {"min": 110, "max": 119, "label": "Ortalamanın Üstü", "percentile": "%75.0 – %90.8", "rarity": "~4'te 1", "color": "#34d399"},
     {"min": 90,  "max": 109, "label": "Ortalama / Normal", "percentile": "%25.0 – %74.9", "rarity": "2'de 1 (%50)", "color": "#94a3b8"},

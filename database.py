@@ -323,10 +323,13 @@ def init_db():
             )
 
         cur.execute("CREATE INDEX IF NOT EXISTS idx_attempts_test_iq ON attempts(test_id, iq_score DESC, duration_seconds ASC);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_attempts_pct ON attempts(percentile DESC, iq_score DESC, duration_seconds ASC);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_attempts_user_test ON attempts(user_id, test_id);")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_users_city ON users(city COLLATE NOCASE);")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_users_city_lower ON users(LOWER(city));")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_users_username_lower ON users(LOWER(username));")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);")
         conn.commit()
 
     _run_with_retry(_op, retries=2)
@@ -811,7 +814,8 @@ def get_leaderboard(test_id: str = "all", city: str = "", limit: int = 100):
         cur = conn.cursor()
         where_clauses = []
         params = []
-        if test_id and test_id != "all":
+        is_all = (not test_id or test_id == "all")
+        if not is_all:
             where_clauses.append("a.test_id = ?")
             params.append(test_id)
         if city and city.strip():
@@ -819,40 +823,55 @@ def get_leaderboard(test_id: str = "all", city: str = "", limit: int = 100):
             params.append(city.strip())
         where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
 
+        part_col = "a.user_id" if is_all else "a.user_id, a.test_id"
+        rank_order = (
+            "a.percentile DESC, a.iq_score DESC, a.duration_seconds ASC, a.id ASC"
+            if is_all
+            else "a.iq_score DESC, a.duration_seconds ASC, a.id ASC"
+        )
+        final_order = (
+            "percentile DESC, iq_score DESC, duration_seconds ASC, attempt_id ASC"
+            if is_all
+            else "iq_score DESC, duration_seconds ASC, attempt_id ASC"
+        )
+
         cur.execute(f"""
-            SELECT COUNT(*) AS total
+            SELECT COUNT(DISTINCT a.user_id) AS total
             FROM attempts a
             JOIN users u ON u.id = a.user_id
             {where_sql}
         """, params)
         total_participants = cur.fetchone()["total"]
 
-        order_sql = (
-            "a.percentile DESC, a.iq_score DESC, a.duration_seconds ASC, a.id ASC"
-            if (not test_id or test_id == "all")
-            else "a.iq_score DESC, a.duration_seconds ASC, a.id ASC"
-        )
-
         cur.execute(f"""
+            WITH best_attempts AS (
+                SELECT
+                    a.id AS attempt_id,
+                    u.username,
+                    u.city,
+                    u.age_group,
+                    u.country,
+                    a.test_id,
+                    a.test_name,
+                    a.iq_score,
+                    a.percentile,
+                    a.classification,
+                    a.raw_score,
+                    a.total_questions,
+                    a.duration_seconds,
+                    a.completed_at,
+                    ROW_NUMBER() OVER (PARTITION BY {part_col} ORDER BY {rank_order}) AS rn
+                FROM attempts a
+                JOIN users u ON u.id = a.user_id
+                {where_sql}
+            )
             SELECT
-                a.id AS attempt_id,
-                u.username,
-                u.city,
-                u.age_group,
-                u.country,
-                a.test_id,
-                a.test_name,
-                a.iq_score,
-                a.percentile,
-                a.classification,
-                a.raw_score,
-                a.total_questions,
-                a.duration_seconds,
-                a.completed_at
-            FROM attempts a
-            JOIN users u ON u.id = a.user_id
-            {where_sql}
-            ORDER BY {order_sql}
+                attempt_id, username, city, age_group, country,
+                test_id, test_name, iq_score, percentile, classification,
+                raw_score, total_questions, duration_seconds, completed_at
+            FROM best_attempts
+            WHERE rn = 1
+            ORDER BY {final_order}
             LIMIT ?
         """, params + [limit])
         rows = [dict(r) for r in cur.fetchall()]

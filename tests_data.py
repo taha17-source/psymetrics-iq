@@ -21,7 +21,7 @@ TESTS = {
         "is_full_iq": True,
         "badge": "ANA TEST · TAHMİNİ IQ (SD=15)",
         "title": "Genel Zeka Testi — CCI-4 (4 Alanlı)",
-        "institution": "WAIS-IV 4 Alan Mimarisi (Görsel Mantık · Sözel Muhakeme · Hafıza · İşlem Hızı)",
+        "institution": "4 Alanlı Bilişsel Ölçüm Mimarisi (Görsel Mantık · Sözel Muhakeme · Hafıza · İşlem Hızı)",
         "metric_name": "Tahmini IQ (SD=15)",
         "what_it_measures": (
             "Zekânın 4 temel boyutunu birlikte ölçerek yaş grubunuza göre <strong>Tahmini IQ (SD=15)</strong> ve güven aralığı hesaplar:<br/>"
